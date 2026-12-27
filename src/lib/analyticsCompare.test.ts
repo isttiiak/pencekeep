@@ -66,6 +66,7 @@ describe('compareRanges', () => {
 
   it('writes percentages', () => {
     expect([percentChange(0, 5), percentChange(0, 0), percentChange(200, 100), percentChange(1000, 1001)]).toEqual(['New', '0%', '50%', '<1%'])
+    expect([percentChange(11071.5, 28.5), percentChange(100, 0), percentChange(100, 199.7)]).toEqual(['>99%', '100%', '100%'])
   })
 })
 
@@ -96,5 +97,23 @@ describe('buildRangeContext', () => {
     expect(text).toMatch(/2026-11: spent ৳0/)
     expect(text).not.toContain('Income')
     expect(buildRangeContext([], period('last_3'), { today })).toBeNull()
+  })
+
+  it('ranks months and adds up shares, so the model has nothing to work out', () => {
+    setActiveCurrency('BDT')
+    const cat = (name: string) => ({ category_id: name, category: { name } as AITransaction['category'] })
+    const text = buildRangeContext([
+      txn('2026-01-05', 200, cat('A')), txn('2026-03-05', 260, cat('B')), txn('2026-04-05', 300, cat('C')),
+      txn('2026-05-05', 100, cat('D')), txn('2026-06-05', 40, cat('E')),
+      txn('2026-12-05', 60, { ...cat('F'), shared_expense_id: 'x', householdName: 'Flat' }),
+      txn('2026-12-06', 40, { ...cat('F'), shared_expense_id: 'y', householdName: 'Home' }),
+    ], period('this_year'), { today })!
+    expect(text).toMatch(/Highest first: April 2026 ৳300, March 2026 ৳260, January 2026 ৳200\n/)
+    expect(text).toMatch(/Lowest with any spending: June 2026 ৳40\n/)
+    expect(text).toContain('Months with no spending: 6 of 12')
+    expect(text).toMatch(/Top 3 together: ৳760 \(76%\)\. All other categories together: ৳240 \(24%\)/)
+    expect(text).toMatch(/all together ৳100, 10% of the total/)
+    expect(text).toMatch(/Spent more than income by: ৳1,000/)
+    expect(buildRangeContext([txn('2026-10-02', 5), txn('2026-12-05', 60, cat('A'))], period('this_month'), { today })).toMatch(/A: ৳60 now, nothing in 1 Nov – 28 Nov 2026/)
   })
 })

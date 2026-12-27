@@ -544,7 +544,7 @@ export default function AIHub({
     })
     if (!summary) return `Nothing logged in ${period.label} yet.`
     return askFinanceAI(
-      'You summarise a period of personal spending. Cover: 1) the headline, 2) what drove the spending, 3) the biggest changes against the earlier period, if one is given, 4) one practical suggestion. Use only the figures in the data: every sum and percentage is already worked out, so never calculate new ones, and never guess why something changed. Event and household amounts are already part of the total. Keep under 200 words. Use bullet points, never a markdown table.',
+      'You summarise a period of personal spending. Cover: 1) the headline, 2) what drove the spending, 3) the biggest changes against the earlier period, or the highest and lowest months if no earlier period is given, 4) one practical suggestion, without any amount or target in it. Use only the figures in the data: every sum, percentage and ranking is already worked out, so copy them exactly. Never add amounts or percentages together, and give a combined figure only if the data has it. Name the highest or lowest month only from the ranked months. When the data says nothing was spent in the earlier period, name that period, because older records may exist. Never guess why something changed. Event and household amounts are already part of the total. Keep under 200 words. Use bullet points, never a markdown table.',
       summary,
       { maxTokens: 1000, signal },
     )

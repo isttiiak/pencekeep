@@ -495,7 +495,7 @@ export default function AnalyticsPage() {
       {(tab === 'ai' || tab === 'advisor') && !period.isSingleMonth && isAIEnabled() && (
         <p className="analytics-ai-note">
           {tab === 'ai'
-            ? `AI Insights look at one month at a time: ${formatMonth(focusMonth, 'long')}.`
+            ? `Period Summary covers the whole period above. The other analyses are based on ${formatMonth(focusMonth, 'long')}.`
             : `The period above doesn't limit the advisor. Its "Selected Month" is ${formatMonth(focusMonth, 'long')}.`}
         </p>
       )}

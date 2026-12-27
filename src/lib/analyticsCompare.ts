@@ -131,5 +131,7 @@ export function percentChange(before: number, now: number): string {
   if (before === 0) return now === 0 ? '0%' : 'New'
   const pct = ((now - before) / before) * 100
   if (pct !== 0 && Math.abs(pct) < 1) return '<1%'
+  // Only a drop to nothing is a full 100%
+  if (now > 0 && pct < 0 && Math.round(pct) === -100) return '>99%'
   return `${Math.abs(Math.round(pct))}%`
 }

@@ -1,12 +1,14 @@
 import { spendingSources, type AITransaction } from './aiHouseholdShare'
 import { catBreakdown } from './aiContext'
-import { averageMonths, inPeriod, sumAmounts, topWithRest, type AnalyticsPeriod } from './analyticsPeriod'
+import { averageMonths, formatMonth, inPeriod, sumAmounts, topWithRest, type AnalyticsPeriod } from './analyticsPeriod'
 import { compareRanges, comparisonRanges, percentChange, type Comparison } from './analyticsCompare'
 import { formatCurrency, round2, toISODateString } from './utils'
 
 const MAX_CATEGORIES = 10
 const MAX_SOURCES = 6
 const MAX_CHANGES = 6
+const TOP_TOGETHER = [3, 4, 5]
+const MAX_RANKED_MONTHS = 3
 
 // Months for up to a year, then quarters, then years, so the text stays short
 // however long the period is
@@ -28,11 +30,31 @@ function timeline(txns: AITransaction[], months: string[], expensesOnly: boolean
   )
 }
 
+// The model gets rankings wrong when it works them out from the timeline
+function rankedMonths(txns: AITransaction[], months: string[], today: Date): string {
+  const current = toISODateString(today).slice(0, 7)
+  const rows = months
+    .map((m) => ({ m, spent: sumAmounts(txns.filter((t) => t.txn_date.startsWith(m)), 'Expense') }))
+    .sort((a, b) => b.spent - a.spent)
+  const name = (r: { m: string; spent: number }) =>
+    `${formatMonth(r.m, 'long')} ${formatCurrency(r.spent)}${r.m === current ? ' (not finished)' : ''}`
+  const used = rows.filter((r) => r.spent > 0)
+  const top = used.slice(0, MAX_RANKED_MONTHS)
+  const lowest = used.length > top.length ? used[used.length - 1] : null
+  return [
+    'Months ranked by spending:',
+    `  Highest first: ${top.map(name).join(', ') || 'none'}`,
+    ...(lowest ? [`  Lowest with any spending: ${name(lowest)}`] : []),
+    `  Months with no spending: ${rows.length - used.length} of ${rows.length}`,
+  ].join('\n')
+}
+
 function comparisonLines(c: Comparison, expensesOnly: boolean): string {
   const change = (v: { before: number; now: number; diff: number }) => {
+    if (v.before === 0 && v.now > 0) return `${formatCurrency(v.now)} now, nothing in ${c.base.label}`
     const pct = percentChange(v.before, v.now)
     const direction = v.diff > 0 ? 'up' : 'down'
-    return `${formatCurrency(v.before)} to ${formatCurrency(v.now)}${v.diff === 0 ? ' (no change)' : pct === 'New' ? ' (new)' : ` (${direction} ${formatCurrency(Math.abs(v.diff))}, ${pct})`}`
+    return `${formatCurrency(v.before)} to ${formatCurrency(v.now)}${v.diff === 0 ? ' (no change)' : ` (${direction} ${formatCurrency(Math.abs(v.diff))}, ${pct})`}`
   }
   return [
     `Compared with ${c.kind === 'last_year' ? 'the same time last year' : 'the period before'} (${c.base.label}, against ${c.current.label}):`,
@@ -64,10 +86,25 @@ export function buildRangeContext(
   const income = sumAmounts(inside, 'Income')
   const counted = new Set(averageMonths(period, firstMonth, today))
   const average = sumAmounts(inside.filter((t) => counted.has(t.txn_date.slice(0, 7))), 'Expense') / counted.size
-  const share = (v: number) => (spent > 0 ? `${Math.round((v / spent) * 100)}%` : '0%')
+  const share = (v: number) => {
+    const pct = spent > 0 ? (v / spent) * 100 : 0
+    return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`
+  }
   const list = (rows: Array<{ name: string; value: number }>) =>
     rows.map((r) => `  ${r.name}: ${formatCurrency(r.value)} (${share(r.value)})`).join('\n')
+  const byCategory = catBreakdown(inside)
+  const categoryTotals = Object.values(byCategory).sort((a, b) => b - a)
+  // Sums the model would otherwise try to add up from rounded percentages
+  const together = TOP_TOGETHER.filter((n) => n < categoryTotals.length).map((n) => {
+    const top = round2(categoryTotals.slice(0, n).reduce((s, v) => s + v, 0))
+    const rest = round2(spent - top)
+    return `  Top ${n} together: ${formatCurrency(top)} (${share(top)}). All other categories together: ${formatCurrency(rest)} (${share(rest)})`
+  })
   const sources = spendingSources(inside)
+  const sourceTotal = (rows: Array<{ amount: number }>) => {
+    const sum = round2(rows.reduce((s, r) => s + r.amount, 0))
+    return `${formatCurrency(sum)}, ${share(sum)} of the total`
+  }
   const sourceList = (rows: Array<{ name: string; amount: number }>) => {
     const rest = rows.slice(MAX_SOURCES)
     return list([
@@ -82,16 +119,19 @@ export function buildRangeContext(
       `Period: ${period.label}${period.from <= todayIso && period.to > todayIso ? ` (still in progress, today is ${todayIso})` : ''}`,
       ...(expensesOnly ? ['Tracking mode: expenses only (income is not tracked)'] : []),
       `Total spent: ${formatCurrency(spent)}`,
-      ...(expensesOnly ? [] : [`Total income: ${formatCurrency(income)}`, `Net: ${formatCurrency(round2(income - spent))}`]),
+      ...(expensesOnly ? [] : [`Total income: ${formatCurrency(income)}`, income >= spent ? `Left over: ${formatCurrency(round2(income - spent))}` : `Spent more than income by: ${formatCurrency(round2(spent - income))}`]),
       ...(period.isSingleMonth ? [] : [`Average per month: ${formatCurrency(round2(average))}`]),
     ].join('\n'),
-    `Top categories:\n${list(topWithRest(catBreakdown(inside), MAX_CATEGORIES)) || '  None'}`,
+    `Top categories:\n${list(topWithRest(byCategory, MAX_CATEGORIES)) || '  None'}`,
+    ...(together.length > 0 ? [`Categories added up (shares of the same total, not a change over time):\n${together.join('\n')}`] : []),
   ]
-  if (sources.events.length > 0) sections.push(`Event spending (included in the total):\n${sourceList(sources.events)}`)
+  if (sources.events.length > 0) sections.push(`Event spending (included in the total), all together ${sourceTotal(sources.events)}:\n${sourceList(sources.events)}`)
   if (sources.households.length > 0) {
-    sections.push(`Household spending, the user's own share only (included in the total):\n${sourceList(sources.households)}`)
+    sections.push(`Household spending, the user's own share only (included in the total), all together ${sourceTotal(sources.households)}:\n${sourceList(sources.households)}`)
   }
-  if (months.length > 1) sections.push(`Over time:\n${timeline(inside, months, expensesOnly).join('\n')}`)
+  if (months.length > 1) {
+    sections.push(`Over time:\n${timeline(inside, months, expensesOnly).join('\n')}`, rankedMonths(inside, months, today))
+  }
 
   const comparisons = comparisonRanges(period, firstDate, today).map((r) => compareRanges(txns, r))
   sections.push(
