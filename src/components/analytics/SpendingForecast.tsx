@@ -12,11 +12,13 @@ import './SpendingForecast.css'
 interface SpendingForecastProps {
   transactions: Transaction[]
   budgets: BudgetLimit[]
+  /** The page counts household shares, which a daily pace can't predict */
+  withoutHousehold?: boolean
 }
 
 // End-of-month projection + per-category budget burn-down for the current
 // month. See lib/forecast.ts for the method.
-export default function SpendingForecast({ transactions, budgets }: SpendingForecastProps) {
+export default function SpendingForecast({ transactions, budgets, withoutHousehold = false }: SpendingForecastProps) {
   const { data: rules = [] } = useRecurringRules()
   const { data: categories = [] } = useCategories()
 
@@ -55,6 +57,7 @@ export default function SpendingForecast({ transactions, budgets }: SpendingFore
         )}
         .
       </p>
+      {withoutHousehold && <p className="sf-note">Personal spending only. Your household share isn't part of this forecast.</p>}
       {forecast.lowConfidence && (
         <p className="sf-note">Only {forecast.daysElapsed} day{forecast.daysElapsed === 1 ? '' : 's'} of data so far. This will firm up as the month goes on.</p>
       )}

@@ -115,7 +115,7 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
         visible with a label but stop counting in totals, budgets and emails. A function returns only the caller's own
         shares, so leaving a household doesn't change past months. Needs migration `043` and the updated
         `notifications` function.
-  - [ ] **c. Events and Household buttons**, used separately or together (Events on, Household off, choice remembered), and
+  - [x] **c. Events and Household buttons**, used separately or together (Events on, Household off, choice remembered), and
         a card showing where the money went.
   - [ ] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.
 

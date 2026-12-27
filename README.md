@@ -52,7 +52,7 @@ Pencekeep is an open-source personal finance app (part of the [Bustandeen](https
 - Group one-off spending (trips, weddings, festivals, projects) under dedicated events with custom color, date range, and optional budget
 - **Event-scoped categories:** create categories specific to an event without cluttering your regular category list
 - **Quick-track:** log event expenses directly from `/events` or `/events/$eventId`, or tag any transaction from `ExpenseForm`
-- **Ongoing events snapshot** on the Dashboard and filterable event tags in Expenses, Analytics (`"Exclude event expenses"` toggle), AI context, Command Palette, and Excel/CSV exports
+- **Ongoing events snapshot** on the Dashboard and filterable event tags in Expenses, Analytics (**Events** button), AI context, Command Palette, and Excel/CSV exports
 
 ### 🏠 Household (Shared Expenses & Settlements)
 
@@ -102,7 +102,8 @@ All features use your own free Groq API key (no credit card; Groq sets the daily
 ### 📊 Analytics & Spending Forecast
 
 - **Spending Forecast:** end-of-month projection combining daily run-rate, remaining days, and upcoming recurring bills, plus per-category budget burn-down bars
-- **"Exclude event expenses" toggle:** strip out one-off event expenses across KPIs, charts, forecast, and AI Insights to inspect baseline spending
+- **Events and Household buttons:** choose what counts besides everyday spending, for any period. Household adds only your own share, never payments between members
+- **Where it went:** the total split into everyday spending, each event, and each household
 - **Any period:** this or last month, the last 3, 6 or 12 months, this year, all time, one chosen month, or a custom range of months
 - Monthly trend (expense + income lines)
 - Category donut, daily, weekly or monthly spending bars, payment method split, and budget vs actual horizontal bars

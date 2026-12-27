@@ -106,7 +106,7 @@ test('demo-mode end-to-end smoke suite', async ({ page }) => {
 
   await expect(page.getByText('E2E Shared Groceries')).toBeVisible()
 
-  // 6. Analytics "Exclude event expenses" toggle
+  // 6. Analytics "Events" button
   await mainNav.getByRole('link', { name: 'Analytics' }).click()
   await expect(page).toHaveURL(/\/analytics$/)
 
@@ -116,10 +116,10 @@ test('demo-mode end-to-end smoke suite', async ({ page }) => {
   await expect(spentKpiValue).toBeVisible()
   const beforeToggleSpent = await spentKpiValue.innerText()
 
-  const excludeToggle = page.getByRole('button', { name: /Exclude event expenses/i })
-  await expect(excludeToggle).toHaveAttribute('aria-pressed', 'false')
-  await excludeToggle.click()
-  await expect(excludeToggle).toHaveAttribute('aria-pressed', 'true')
+  const eventsButton = page.getByRole('button', { name: 'Events', exact: true })
+  await expect(eventsButton).toHaveAttribute('aria-pressed', 'true')
+  await eventsButton.click()
+  await expect(eventsButton).toHaveAttribute('aria-pressed', 'false')
   await expect(spentKpiValue).not.toHaveText(beforeToggleSpent)
 
   // 7. Ctrl+K jump

@@ -88,6 +88,7 @@ describe('AnalyticsPage period', () => {
   const kpi = (label: string) => screen.getByText(label).parentElement!
 
   beforeEach(() => {
+    localStorage.clear()
     setActiveCurrency('BDT')
     useDemoStore.getState().enterDemo()
   })
@@ -126,5 +127,66 @@ describe('AnalyticsPage period', () => {
     ])
     await waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(500)))
     expect(kpi('Income this month')).toHaveTextContent(formatCurrency(0))
+  })
+
+  describe('what to count', () => {
+    // Two households: one in the active currency, one not. The user's share is 400 of 1,000.
+    const useHouseholds = (date: string) => {
+      const [first, second] = Object.values(useDemoStore.getState().households)
+      const detail = (d: typeof first, name: string, currency: string) => {
+        const me = d.members.find((m) => m.user_id === 'demo')!
+        const other = d.members.find((m) => m.user_id !== 'demo')!
+        return {
+          ...d,
+          household: { ...d.household, name, currency },
+          expenses: [{
+            ...d.expenses[0], id: `${name}-e`, amount: 1000, expense_date: date, category: 'Rent', paid_by: me.id,
+            splits: [
+              { ...d.expenses[0].splits[0], member_id: me.id, share: 400 },
+              { ...d.expenses[0].splits[0], member_id: other.id, share: 600 },
+            ],
+          }],
+        }
+      }
+      useDemoStore.setState({
+        households: {
+          [first.household.id]: detail(first, 'Dhaka Flat', 'BDT'),
+          [second.household.id]: detail(second, 'London Flat', 'GBP'),
+        } as ReturnType<typeof useDemoStore.getState>['households'],
+      })
+    }
+    const today = toISODateString(now)
+    const event = { id: 'ev', name: 'Sylhet Trip' } as Transaction['event']
+    const button = (name: string) => screen.getByRole('button', { name })
+
+    it('adds events and the own household share separately or together', async () => {
+      useHouseholds(today)
+      renderWith([txn('a', today, 100), txn('b', today, 50, { event_id: 'ev', event })])
+      const spent = (n: number) => waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(n)))
+
+      await spent(150)
+      expect(button('Events')).toHaveAttribute('aria-pressed', 'true')
+      const household = await screen.findByRole('button', { name: 'Household' })
+      expect(household).toHaveAttribute('aria-pressed', 'false')
+
+      await userEvent.click(household)
+      await spent(550)
+      expect(screen.getByText('Dhaka Flat')).toBeInTheDocument()
+      expect(screen.getByText('Sylhet Trip')).toBeInTheDocument()
+      expect(screen.getByText(/Not counted.*London Flat \(GBP\)/)).toBeInTheDocument()
+
+      await userEvent.click(button('Events'))
+      await spent(500)
+      expect(JSON.parse(localStorage.getItem('pencekeep_analytics_sources')!)).toEqual({ events: false, household: true })
+    })
+
+    it('counts a share only in the month of the expense', async () => {
+      localStorage.setItem('pencekeep_analytics_sources', JSON.stringify({ events: true, household: true }))
+      useHouseholds(toISODateString(new Date(now.getFullYear(), now.getMonth() - 1, 5)))
+      renderWith([txn('a', today, 100)])
+      await waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(100)))
+      await userEvent.selectOptions(screen.getByLabelText('Period'), 'last_3')
+      expect(kpi('Spent')).toHaveTextContent(formatCurrency(500))
+    })
   })
 })

@@ -658,7 +658,7 @@ export default function AIHub({
 
   async function runEventReview(signal: AbortSignal) {
     if (excludeEvents) {
-      return 'Events are currently excluded by the "Exclude event expenses" toggle in the header. Turn it off to review event budgets and spend.'
+      return 'Events are turned off at the top of this page. Turn the Events button on to review event budgets and spend.'
     }
     const evCtx = buildEventDeepContext(events, allEventTxns, todayIso)
     if (!evCtx) {

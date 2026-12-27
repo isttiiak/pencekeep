@@ -1,25 +1,30 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
-import { CalendarDays, ChevronLeft, ChevronRight, Settings } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Home, Settings } from 'lucide-react'
 import {
   ResponsiveContainer,
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts'
 import { staggerContainer, staggerItem } from '@/lib/animations'
-import { formatCurrency, getActiveCurrencySymbol, parseDate, round2, toISODateString } from '@/lib/utils'
+import { formatCurrency, getActiveCurrency, getActiveCurrencySymbol, parseDate, round2, toISODateString } from '@/lib/utils'
 import {
   averageMonths, bucketSize, buildSpendBuckets, buildTrend, elapsedDays, formatMonth, inPeriod,
   resolvePeriod, spendByDate, sumAmounts, topWithRest,
 } from '@/lib/analyticsPeriod'
+import { mergeHouseholdShares } from '@/lib/aiHouseholdShare'
+import { getAnalyticsSources, setAnalyticsSources, type AnalyticsSources } from '@/lib/analyticsPrefs'
+import { isCurrencyCompatible } from '@/lib/householdBridge'
 import { formatPaymentMethod } from '@/lib/region'
 import { useExpenses } from '@/hooks/useExpenses'
+import { useHouseholdShares } from '@/hooks/useHouseholdShares'
 import { useBudgets } from '@/hooks/useBudgets'
 import { useNoSpendStreak } from '@/hooks/useNoSpendStreak'
 import AIHub from '@/components/ai/AIHub'
 import FinancialAdvisorChat from '@/components/ai/FinancialAdvisorChat'
 import PeriodPicker, { type PeriodChoice } from '@/components/analytics/PeriodPicker'
+import SourcesCard from '@/components/analytics/SourcesCard'
 import SpendingForecast from '@/components/analytics/SpendingForecast'
 import TrendArrow from '@/components/common/TrendArrow'
 import ErrorBanner from '@/components/common/ErrorBanner'
@@ -43,7 +48,12 @@ type Tab = 'overview' | 'habits' | 'ai' | 'advisor'
 export default function AnalyticsPage() {
   const isExpensesOnly = useIsExpensesOnly()
   const [tab, setTab] = useState<Tab>('overview')
-  const [excludeEvents, setExcludeEvents] = useState(false)
+  const [sources, setSources] = useState(getAnalyticsSources)
+  const toggleSource = (key: keyof AnalyticsSources) => {
+    const next = { ...sources, [key]: !sources[key] }
+    setSources(next)
+    setAnalyticsSources(next)
+  }
   const currentMonth = toISODateString(new Date()).slice(0, 7)
   const [choice, setChoice] = useState<PeriodChoice>({
     preset: 'this_month', month: currentMonth, from: `${currentMonth.slice(0, 4)}-01`, to: currentMonth,
@@ -52,18 +62,37 @@ export default function AnalyticsPage() {
 
   // Everything is worked out from the full history, so any period is complete
   const txnsQ = useExpenses({ from: null, to: null })
-  const { data: txns = [], isLoading } = txnsQ
-  const allTxns = useMemo(
-    () => (excludeEvents ? txns.filter((t) => !t.event_id) : txns),
-    [txns, excludeEvents],
+  const { data: txns = [] } = txnsQ
+  const sharesQ = useHouseholdShares()
+  const shareData = sharesQ.data
+  const isLoading = txnsQ.isLoading || (sources.household && sharesQ.isLoading)
+  const hasHousehold = Boolean(shareData?.households.length)
+  const currency = getActiveCurrency()
+
+  const ownTxns = useMemo(
+    () => (sources.events ? txns : txns.filter((t) => !t.event_id)),
+    [txns, sources.events],
   )
+  // Household adds only the user's own share, on the date of the expense.
+  // Payments between members are never spending or income.
+  const allTxns = useMemo(
+    () => mergeHouseholdShares(ownTxns, sources.household ? shareData : undefined, { currency }),
+    [ownTxns, shareData, sources.household, currency],
+  )
+  // Taken before Events is applied, so that button doesn't change "All time"
   const firstMonth = useMemo(
-    () => txns.reduce<string | null>((min, t) => (!min || t.txn_date < min ? t.txn_date : min), null)?.slice(0, 7) ?? null,
-    [txns],
+    () => [...txns, ...allTxns]
+      .reduce<string | null>((min, t) => (!min || t.txn_date < min ? t.txn_date : min), null)?.slice(0, 7) ?? null,
+    [txns, allTxns],
   )
 
   const period = useMemo(() => resolvePeriod(choice.preset, { ...choice, firstMonth }), [choice, firstMonth])
   const periodTxns = useMemo(() => allTxns.filter((t) => inPeriod(t.txn_date, period)), [allTxns, period])
+  const otherCurrency = useMemo(() => {
+    if (!sources.household || !shareData) return []
+    const spentIn = new Set(shareData.shares.filter((x) => inPeriod(x.date, period)).map((x) => x.householdId))
+    return shareData.households.filter((h) => spentIn.has(h.id) && !isCurrencyCompatible(h.currency, currency))
+  }, [shareData, sources.household, period, currency])
   const includesCurrentMonth = period.months.includes(currentMonth)
   // The month for everything that can only show one: the calendar and the AI tabs
   const focusMonth = includesCurrentMonth ? currentMonth : period.endMonth
@@ -105,7 +134,9 @@ export default function AnalyticsPage() {
   const methodData = useMemo(() => {
     const map: Record<string, number> = {}
     periodTxns.filter((t) => t.type === 'Expense').forEach((t) => {
-      const key = t.payment_method ? formatPaymentMethod(t.payment_method) : 'Unknown'
+      const key = t.shared_expense_id
+        ? 'Household share'
+        : t.payment_method ? formatPaymentMethod(t.payment_method) : 'Unknown'
       map[key] = (map[key] ?? 0) + t.amount
     })
     return Object.entries(map).map(([name, value]) => ({ name, value: round2(value) })).sort((a, b) => b.value - a.value)
@@ -172,20 +203,25 @@ export default function AnalyticsPage() {
           <p className="page-subtitle">Spending trends, breakdowns and habits · {period.label}</p>
         </div>
         <div className="analytics-header-controls">
-          <button
-            type="button"
-            className={`analytics-event-toggle${excludeEvents ? ' analytics-event-toggle-active' : ''}`}
-            aria-pressed={excludeEvents}
-            onClick={() => setExcludeEvents((v) => !v)}
-          >
-            <CalendarDays size={14} />
-            <span>Exclude event expenses</span>
-          </button>
+          <div className="analytics-sources" role="group" aria-label="What to count">
+            <span className="analytics-sources-label">Count</span>
+            <SourceButton label="Events" icon={<CalendarDays size={14} />} on={sources.events} onToggle={() => toggleSource('events')} />
+            {(hasHousehold || sources.household) && (
+              <SourceButton label="Household" icon={<Home size={14} />} on={sources.household} onToggle={() => toggleSource('household')} />
+            )}
+          </div>
           <PeriodPicker value={choice} onChange={setChoice} />
         </div>
       </motion.div>
 
-      {txnsQ.isError && <ErrorBanner onRetry={() => { txnsQ.refetch() }} />}
+      {(txnsQ.isError || (sources.household && sharesQ.isError)) && (
+        <ErrorBanner onRetry={() => { txnsQ.refetch(); sharesQ.refetch() }} />
+      )}
+      {otherCurrency.length > 0 && (
+        <p className="analytics-source-note">
+          Not counted, because the currency isn't {currency}: {otherCurrency.map((h) => `${h.name} (${h.currency})`).join(', ')}
+        </p>
+      )}
 
       {/* Summary KPIs */}
       <motion.div className="analytics-kpis" variants={staggerItem}>
@@ -235,7 +271,11 @@ export default function AnalyticsPage() {
         <motion.div className="analytics-grid" variants={staggerContainer} initial="initial" animate="animate">
 
           {/* Month-end forecast: only while the period includes the month in progress */}
-          {includesCurrentMonth && <SpendingForecast transactions={allTxns} budgets={budgets} />}
+          {includesCurrentMonth && (
+            <SpendingForecast transactions={ownTxns} budgets={budgets} withoutHousehold={sources.household} />
+          )}
+
+          <SourcesCard transactions={periodTxns} />
 
           {/* Monthly trend */}
           <motion.div className="analytics-card analytics-card-wide" variants={staggerItem}>
@@ -356,6 +396,9 @@ export default function AnalyticsPage() {
           {/* Budget vs actual */}
           <motion.div className="analytics-card analytics-card-wide" variants={staggerItem}>
             <h2 className="analytics-card-title">Budget vs {period.isSingleMonth ? 'actual' : 'average month'}</h2>
+            {sources.household && budgetData.length > 0 && (
+              <p className="analytics-card-note">Budgets cover personal spending, so your household share isn't in here.</p>
+            )}
             {!period.isSingleMonth && budgetData.length > 0 && (
               <p className="analytics-card-note">
                 Average over {avgMonths.length} month{avgMonths.length === 1 ? '' : 's'}, against your limits today.
@@ -470,7 +513,7 @@ export default function AnalyticsPage() {
         ) : (
           <AIHub
             selectedMonth={focusMonth}
-            excludeEvents={excludeEvents}
+            excludeEvents={!sources.events}
             onOpenAdvisorTab={() => setTab('advisor')}
           />
         )
@@ -492,7 +535,7 @@ export default function AnalyticsPage() {
           <FinancialAdvisorChat
             variant="tab"
             selectedMonth={focusMonth}
-            excludeEvents={excludeEvents}
+            excludeEvents={!sources.events}
           />
         )
       )}
@@ -501,6 +544,20 @@ export default function AnalyticsPage() {
   )
 }
 
+
+function SourceButton({ label, icon, on, onToggle }: { label: string; icon: ReactNode; on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`analytics-event-toggle${on ? ' analytics-event-toggle-active' : ''}`}
+      aria-pressed={on}
+      onClick={onToggle}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  )
+}
 
 // ── No-spend calendar sub-component ──────────────────────────────────────────
 function NoSpendCalendar({

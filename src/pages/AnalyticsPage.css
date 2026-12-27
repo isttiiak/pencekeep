@@ -19,6 +19,20 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.analytics-sources {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.analytics-sources-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.analytics-source-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: -8px 0 12px;
+}
 .analytics-event-toggle {
   display: inline-flex;
   align-items: center;
