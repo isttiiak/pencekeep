@@ -85,7 +85,7 @@ describe('AnalyticsPage period', () => {
       </QueryClientProvider>,
     )
   }
-  const kpi = (label: string) => screen.getByText(label).parentElement!
+  const kpi = (label: string) => screen.getByText(label, { selector: '.analytics-kpi-label' }).parentElement!
 
   beforeEach(() => {
     localStorage.clear()
@@ -127,6 +127,17 @@ describe('AnalyticsPage period', () => {
     ])
     await waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(500)))
     expect(kpi('Income this month')).toHaveTextContent(formatCurrency(0))
+  })
+
+  it('compares with the period before only when the history covers it', async () => {
+    const lastMonth = toISODateString(new Date(now.getFullYear(), now.getMonth() - 1, 1))
+    renderWith([txn('a', toISODateString(now), 500), txn('b', lastMonth, 200)])
+    const card = (await screen.findByText('What changed')).closest('.analytics-card') as HTMLElement
+    expect(card).toHaveTextContent(`${formatCurrency(300)} more (150%)`)
+    expect(card).toHaveTextContent(`+${formatCurrency(300)}`)
+    expect(screen.queryByRole('button', { name: 'Last year' })).not.toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Period'), 'all_time')
+    expect(screen.queryByText('What changed')).not.toBeInTheDocument()
   })
 
   describe('what to count', () => {

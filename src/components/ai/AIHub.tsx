@@ -34,6 +34,8 @@ import {
   catBreakdown,
   monthlyAgg,
 } from '@/lib/aiContext'
+import { buildRangeContext } from '@/lib/aiRange'
+import { resolvePeriod, type AnalyticsPeriod } from '@/lib/analyticsPeriod'
 import { computeFinancialHealth } from '@/lib/financialHealth'
 import { useExpenses } from '@/hooks/useExpenses'
 import { useBudgets } from '@/hooks/useBudgets'
@@ -281,10 +283,13 @@ function HealthScoreRing({ score, tone }: { score: number; tone: 'teal' | 'gold'
 // ── Main hub ──────────────────────────────────────────────────────────────────
 export default function AIHub({
   selectedMonth,
+  period: periodProp,
   excludeEvents = false,
   onOpenAdvisorTab,
 }: {
   selectedMonth: string
+  /** The whole period picked on the page, for the period summary */
+  period?: AnalyticsPeriod
   excludeEvents?: boolean
   onOpenAdvisorTab?: () => void
 }) {
@@ -310,6 +315,12 @@ export default function AIHub({
     }
   }, [selectedMonth])
 
+  const period = useMemo(
+    () => periodProp ?? resolvePeriod('month', { month: selectedMonth }),
+    [periodProp, selectedMonth],
+  )
+  // The same query as the page, so the full history is only loaded once
+  const historyQ = useExpenses({ from: null, to: null }, { enabled: configured && consented })
   const allTxnsQ = useExpenses({ from: twelveAgo, to: selectedMonthEnd }, { enabled: configured && consented })
   const thisTxnsQ = useExpenses({ from: `${selectedMonth}-01`, to: selectedMonthEnd }, { enabled: configured && consented })
   const last7DaysQ = useExpenses({ from: sevenDaysAgo, to: todayIso }, { enabled: configured && consented })
@@ -356,15 +367,16 @@ export default function AIHub({
     { enabled: configured && consented && !excludeEvents },
   )
 
-  const isDataLoading = allTxnsQ.isLoading || thisTxnsQ.isLoading || last7DaysQ.isLoading || sharesQ.isLoading
+  const isDataLoading = historyQ.isLoading || allTxnsQ.isLoading || thisTxnsQ.isLoading || last7DaysQ.isLoading || sharesQ.isLoading
   const isHealthLoading =
     isDataLoading ||
     budgetsQ.isLoading ||
     personsQ.isLoading ||
     investmentsQ.isLoading ||
     recurringRulesQ.isLoading
-  const hasError = allTxnsQ.isError || thisTxnsQ.isError || last7DaysQ.isError || (includeHousehold && sharesQ.isError)
+  const hasError = historyQ.isError || allTxnsQ.isError || thisTxnsQ.isError || last7DaysQ.isError || (includeHousehold && sharesQ.isError)
   const retryAll = () => {
+    historyQ.refetch()
     allTxnsQ.refetch()
     thisTxnsQ.refetch()
     last7DaysQ.refetch()
@@ -524,6 +536,19 @@ export default function AIHub({
   }
 
   // ── Feature prompt builders ─────────────────────────────────────────────────
+
+  async function runPeriodSummary(signal: AbortSignal) {
+    const merged = mergeHouseholdShares(historyQ.data ?? [], shares, { currency, maskContacts })
+    const summary = buildRangeContext(excludeEvents ? merged.filter((t) => !t.event_id) : merged, period, {
+      expensesOnly: isExpensesOnly,
+    })
+    if (!summary) return `Nothing logged in ${period.label} yet.`
+    return askFinanceAI(
+      'You summarise a period of personal spending. Cover: 1) the headline, 2) what drove the spending, 3) the biggest changes against the earlier period, if one is given, 4) one practical suggestion. Use only the figures in the data: every sum and percentage is already worked out, so never calculate new ones, and never guess why something changed. Event and household amounts are already part of the total. Keep under 200 words. Use bullet points, never a markdown table.',
+      summary,
+      { maxTokens: 1000, signal },
+    )
+  }
 
   async function runAnomalyDetection(signal: AbortSignal) {
     const summary = buildAnomalySummary(thisTxns, allTxns, selectedMonth)
@@ -925,6 +950,15 @@ Be realistic and encouraging. Use bullet points and show before/after amounts, n
       <div className="aih-section">
         <div className="aih-section-title">Quick Spending Analyses</div>
         <div className="aih-row-list">
+          <FeatureCard
+            icon="🗓️"
+            title="Period Summary"
+            accent="#4FA981"
+            desc={`${period.label}: what drove your spending and what changed. Sends totals only, never single entries.`}
+            resetKey={`${resetKey}:${period.from}:${period.to}`}
+            disabled={isDataLoading}
+            onRun={runPeriodSummary}
+          />
           <FeatureCard
             icon="🚨"
             title="Anomaly Detection"

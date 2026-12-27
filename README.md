@@ -103,6 +103,8 @@ All features use your own free Groq API key (no credit card; Groq sets the daily
 
 - **Spending Forecast:** end-of-month projection combining daily run-rate, remaining days, and upcoming recurring bills, plus per-category budget burn-down bars
 - **Events and Household buttons:** choose what counts besides everyday spending, for any period. Household adds only your own share, never payments between members
+- **What changed:** any period against the one before it or the same time last year, with the biggest changes. A month still in progress is compared with the same days
+- **Period Summary (AI):** covers a whole range; the app does the sums and sends totals only
 - **Where it went:** the total split into everyday spending, each event, and each household
 - **Any period:** this or last month, the last 3, 6 or 12 months, this year, all time, one chosen month, or a custom range of months
 - Monthly trend (expense + income lines)

@@ -107,7 +107,7 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
 
 ### Next: analytics for any period
 
-- [ ] **3.19 Analytics.** Scope agreed on 2026-12-28. Household money never enters main expenses; Analytics only picks up the
+- [x] **3.19 Analytics.** Scope agreed on 2026-12-28. Household money never enters main expenses; Analytics only picks up the
       user's own share, on the date of the expense. Build in this order:
   - [x] **a. Date ranges.** Presets, one month, or a custom range; year totals and category totals are complete, empty months
         show as zero, and copied household payments don't count.
@@ -117,7 +117,7 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
         `notifications` function.
   - [x] **c. Events and Household buttons**, used separately or together (Events on, Household off, choice remembered), and
         a card showing where the money went.
-  - [ ] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.
+  - [x] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.
 
 ### Later
 

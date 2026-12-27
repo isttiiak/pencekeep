@@ -24,6 +24,7 @@ import { useNoSpendStreak } from '@/hooks/useNoSpendStreak'
 import AIHub from '@/components/ai/AIHub'
 import FinancialAdvisorChat from '@/components/ai/FinancialAdvisorChat'
 import PeriodPicker, { type PeriodChoice } from '@/components/analytics/PeriodPicker'
+import ComparisonCard from '@/components/analytics/ComparisonCard'
 import SourcesCard from '@/components/analytics/SourcesCard'
 import SpendingForecast from '@/components/analytics/SpendingForecast'
 import TrendArrow from '@/components/common/TrendArrow'
@@ -80,11 +81,11 @@ export default function AnalyticsPage() {
     [ownTxns, shareData, sources.household, currency],
   )
   // Taken before Events is applied, so that button doesn't change "All time"
-  const firstMonth = useMemo(
-    () => [...txns, ...allTxns]
-      .reduce<string | null>((min, t) => (!min || t.txn_date < min ? t.txn_date : min), null)?.slice(0, 7) ?? null,
+  const firstDate = useMemo(
+    () => [...txns, ...allTxns].reduce<string | null>((min, t) => (!min || t.txn_date < min ? t.txn_date : min), null),
     [txns, allTxns],
   )
+  const firstMonth = firstDate?.slice(0, 7) ?? null
 
   const period = useMemo(() => resolvePeriod(choice.preset, { ...choice, firstMonth }), [choice, firstMonth])
   const periodTxns = useMemo(() => allTxns.filter((t) => inPeriod(t.txn_date, period)), [allTxns, period])
@@ -276,6 +277,7 @@ export default function AnalyticsPage() {
           )}
 
           <SourcesCard transactions={periodTxns} />
+          <ComparisonCard transactions={allTxns} period={period} firstDate={firstDate} showIncome={!isExpensesOnly} />
 
           {/* Monthly trend */}
           <motion.div className="analytics-card analytics-card-wide" variants={staggerItem}>
@@ -513,6 +515,7 @@ export default function AnalyticsPage() {
         ) : (
           <AIHub
             selectedMonth={focusMonth}
+            period={period}
             excludeEvents={!sources.events}
             onOpenAdvisorTab={() => setTab('advisor')}
           />

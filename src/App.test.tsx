@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { afterAll, beforeAll, describe, it, expect, beforeEach, vi } from 'vitest'
+import { act, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Session } from '@supabase/supabase-js'
 import type { UserProfile } from '@/types/database.types'
@@ -141,6 +141,14 @@ async function renderAppAt(path: string) {
 }
 
 describe('App auth routing', () => {
+  // The first import of App compiles the whole router, which can take seconds on
+  // a busy machine. Done here, that time doesn't count against a single test.
+  beforeAll(async () => {
+    configure({ asyncUtilTimeout: 4000 })
+    await import('./App')
+  }, 60_000)
+  afterAll(() => configure({ asyncUtilTimeout: 1000 }))
+
   beforeEach(() => {
     vi.resetModules()
     vi.clearAllMocks()

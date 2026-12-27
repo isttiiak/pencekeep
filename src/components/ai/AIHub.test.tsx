@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AIHub from './AIHub'
 import { formatAIResult } from './aiFormatting'
 import { grantAIConsent } from '@/lib/aiPrivacy'
+import { resolvePeriod } from '@/lib/analyticsPeriod'
 import { groqChat } from '@/lib/groq'
 import { useDemoStore } from '@/stores/demoStore'
 import { setActiveCurrency } from '@/lib/utils'
@@ -118,6 +119,27 @@ describe('AIHub', () => {
     await waitFor(() => {
       expect(screen.queryByText('All good, budget is on track.')).not.toBeInTheDocument()
     })
+  })
+
+  it('summarises the whole period from totals', async () => {
+    localStorage.setItem('groq_api_key', 'gsk_test')
+    grantAIConsent()
+    vi.mocked(groqChat).mockResolvedValue('A calm quarter.')
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AIHub selectedMonth="2026-12" period={resolvePeriod('custom', { from: '2026-10', to: '2026-12' })} />
+      </QueryClientProvider>,
+    )
+    const row = (await screen.findByText('Period Summary')).closest('.aih-row') as HTMLElement
+    const run = row.querySelector('button.aih-run-btn') as HTMLButtonElement
+    await waitFor(() => expect(run).toBeEnabled())
+    await userEvent.click(run)
+    expect(await screen.findByText('A calm quarter.')).toBeInTheDocument()
+    const data = vi.mocked(groqChat).mock.calls[0][1]
+    expect(data).toContain('Period: Oct 2026 – Dec 2026')
+    expect(data).toMatch(/2026-11: spent/)
+    expect(data).not.toContain('Lunch at office')
   })
 
   it('validates Goal Planner inputs and renders the dedicated AI Advisor callout without duplicating chat', async () => {
