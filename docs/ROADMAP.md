@@ -105,6 +105,19 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
       provider. The card splits by category, can be changed by chat or by hand, and adds everything with one Undo. Items that
       don't add up to the total are left out. Not covered: PDFs, household expenses, Bangla and handwritten receipts (untested).
 
+### Next: analytics for any period
+
+- [ ] **3.19 Analytics.** Scope agreed on 2026-12-28. Household money never enters main expenses; Analytics only picks up the
+      user's own share, on the date of the expense. Build in this order:
+  - [x] **a. Date ranges.** Presets, one month, or a custom range; year totals and category totals are complete, empty months
+        show as zero, and copied household payments don't count.
+  - [ ] **b. Household separation.** Remove the options that copy shares and payments to personal expenses. Old copies stay
+        visible with a label but stop counting in totals, budgets and emails. A function returns only the caller's own
+        shares, so leaving a household doesn't change past months. Needs a migration.
+  - [ ] **c. Events and Household buttons**, used separately or together (Events on, Household off, choice remembered), and
+        a card showing where the money went.
+  - [ ] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.
+
 ### Later
 
 - [ ] **3.12 Offline entry.** Queue expense changes while offline and sync later. Design in `archive/2026-12-roadmap.md`,

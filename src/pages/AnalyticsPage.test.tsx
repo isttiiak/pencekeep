@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import AnalyticsPage from './AnalyticsPage'
 import { useDemoStore } from '@/stores/demoStore'
-import { setActiveCurrency, toISODateString } from '@/lib/utils'
+import { formatCurrency, setActiveCurrency, toISODateString } from '@/lib/utils'
+import type { Transaction } from '@/types/expense.types'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children, className }: { to: string; children: React.ReactNode; className?: string }) => (
@@ -65,5 +66,64 @@ describe('AnalyticsPage No-Spend Calendar', () => {
 
     await user.click(screen.getByRole('button', { name: /AI Advisor/i }))
     expect(await screen.findByText(/Connect your free Groq key/i)).toBeInTheDocument()
+  })
+})
+
+describe('AnalyticsPage period', () => {
+  const now = new Date()
+  const lastYear = now.getFullYear() - 1
+  const txn = (id: string, txn_date: string, amount: number, extra: Partial<Transaction> = {}) => ({
+    id, user_id: 'demo', category_id: null, txn_date, type: 'Expense', amount, description: null,
+    payment_method: null, account: null, created_at: `${txn_date}T00:00:00Z`, ...extra,
+  }) as Transaction
+
+  const renderWith = (transactions: Transaction[]) => {
+    useDemoStore.setState({ transactions })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AnalyticsPage />
+      </QueryClientProvider>,
+    )
+  }
+  const kpi = (label: string) => screen.getByText(label).parentElement!
+
+  beforeEach(() => {
+    setActiveCurrency('BDT')
+    useDemoStore.getState().enterDemo()
+  })
+  afterEach(() => {
+    useDemoStore.getState().exitDemo()
+  })
+
+  it('counts every entry in the chosen period', async () => {
+    renderWith([
+      txn('a', toISODateString(new Date(now.getFullYear(), now.getMonth(), 1)), 100),
+      txn('b', toISODateString(new Date(now.getFullYear(), now.getMonth() - 2, 1)), 250),
+      txn('c', `${lastYear - 1}-01-15`, 4000),
+    ])
+    await waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(100)))
+    await userEvent.selectOptions(screen.getByLabelText('Period'), 'last_3')
+    expect(kpi('Spent')).toHaveTextContent(formatCurrency(350))
+    await userEvent.selectOptions(screen.getByLabelText('Period'), 'all_time')
+    expect(kpi('Spent')).toHaveTextContent(formatCurrency(4350))
+  })
+
+  it('shows the full year total for a month in an earlier year', async () => {
+    renderWith([txn('a', `${lastYear}-01-10`, 700), txn('b', `${lastYear}-02-10`, 300)])
+    await userEvent.selectOptions(screen.getByLabelText('Period'), 'month')
+    fireEvent.change(screen.getByLabelText('Month'), { target: { value: `${lastYear}-02` } })
+    await waitFor(() => expect(kpi(`${lastYear} total spent`)).toHaveTextContent(formatCurrency(1000)))
+    expect(kpi(`Spent in Feb ${lastYear}`)).toHaveTextContent(formatCurrency(300))
+  })
+
+  it('does not count a copied household payment as spending or income', async () => {
+    const today = toISODateString(now)
+    renderWith([
+      txn('share', today, 500, { shared_expense_id: 'e1' }),
+      txn('paid', today, 500, { settlement_id: 's1' }),
+      txn('received', today, 200, { settlement_id: 's2', type: 'Income' }),
+    ])
+    await waitFor(() => expect(kpi('Spent this month')).toHaveTextContent(formatCurrency(500)))
+    expect(kpi('Income this month')).toHaveTextContent(formatCurrency(0))
   })
 })

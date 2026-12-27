@@ -103,10 +103,11 @@ All features use your own free Groq API key (no credit card; Groq sets the daily
 
 - **Spending Forecast:** end-of-month projection combining daily run-rate, remaining days, and upcoming recurring bills, plus per-category budget burn-down bars
 - **"Exclude event expenses" toggle:** strip out one-off event expenses across KPIs, charts, forecast, and AI Insights to inspect baseline spending
-- Monthly trend (12 months, expense + income lines)
-- Category donut for selected month, daily spending bars, payment method split, and budget vs actual horizontal bars
+- **Any period:** this or last month, the last 3, 6 or 12 months, this year, all time, one chosen month, or a custom range of months
+- Monthly trend (expense + income lines)
+- Category donut, daily, weekly or monthly spending bars, payment method split, and budget vs actual horizontal bars
 - No-spend calendar heatmap with streak counter
-- 6 KPI cards: Spent · Income · Net · Daily avg · Yearly total · No-spend streak
+- 6 KPI cards: Spent · Income · Net · Daily avg · Yearly total or monthly average · No-spend streak
 
 ### ⌨️ Command Palette (`Ctrl/Cmd+K`)
 
