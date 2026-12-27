@@ -5,21 +5,23 @@ import { useDemoStore } from '@/stores/demoStore'
 import { isHouseholdSchemaMissing } from '@/hooks/useHousehold'
 import type { HouseholdShareData } from '@/lib/aiHouseholdShare'
 
-const EMPTY: HouseholdShareData = { households: [], shares: [], linkedExpenseIds: [], settlementIds: [] }
+const EMPTY: HouseholdShareData = { households: [], shares: [] }
 
 interface ShareRow {
-  id: string
+  expense_id: string
   household_id: string
-  description: string
-  category: string | null
+  household_name: string
+  currency: string
   expense_date: string
-  shared_expense_splits: Array<{ share: number | string }>
+  description: string | null
+  category: string | null
+  share: number | string
 }
 
-// The signed-in user's own share of every household expense, for the AI
-// features. Only their split is fetched, never what other members owe.
+// The signed-in user's own share of every household expense, including
+// households they have left. Never what other members owe.
 // The key sits under 'household-hub-summaries' so every household change
-// refreshes it; staleTime 0 also picks up links added from personal expenses.
+// refreshes it.
 export function useHouseholdShares(options?: { enabled?: boolean }) {
   const userId = useAuthStore((s) => s.user?.id)
   const isDemo = useDemoStore((s) => s.isDemo)
@@ -37,59 +39,35 @@ export function useHouseholdShares(options?: { enabled?: boolean }) {
         if (isHouseholdSchemaMissing(hhErr)) return EMPTY
         throw hhErr
       }
-      const households = (hhData ?? []) as HouseholdShareData['households']
-      if (households.length === 0) return EMPTY
+      const rows = await fetchAllRows<ShareRow>((f, t) =>
+        supabase.rpc('get_my_household_shares').order('expense_date').order('expense_id').range(f, t),
+      )
 
-      const { data: mine, error: memErr } = await supabase
-        .from('household_members').select('id').eq('user_id', userId!)
-      if (memErr) throw memErr
-      const memberIds = (mine ?? []).map((m) => m.id as string)
-      if (memberIds.length === 0) return { ...EMPTY, households }
-
-      const ids = households.map((h) => h.id)
-      const [expenses, settlements, linked] = await Promise.all([
-        fetchAllRows<ShareRow>((f, t) =>
-          supabase
-            .from('shared_expenses')
-            .select('id, household_id, description, category, expense_date, shared_expense_splits!inner(share)')
-            .in('household_id', ids)
-            .in('shared_expense_splits.member_id', memberIds)
-            .order('id')
-            .range(f, t),
-        ),
-        fetchAllRows<{ id: string }>((f, t) =>
-          supabase.from('household_settlements').select('id').in('household_id', ids).order('id').range(f, t),
-        ),
-        fetchAllRows<{ shared_expense_id: string }>((f, t) =>
-          supabase
-            .from('transactions')
-            .select('shared_expense_id')
-            .eq('user_id', userId!)
-            .not('shared_expense_id', 'is', null)
-            .order('id')
-            .range(f, t),
-        ),
-      ])
+      const households = [...((hhData ?? []) as HouseholdShareData['households'])]
+      const known = new Set(households.map((h) => h.id))
+      for (const r of rows) {
+        if (known.has(r.household_id)) continue
+        known.add(r.household_id)
+        households.push({ id: r.household_id, name: r.household_name, currency: r.currency })
+      }
 
       return {
         households,
-        shares: expenses.map((e) => ({
-          expenseId: e.id,
-          householdId: e.household_id,
-          date: e.expense_date,
-          description: e.description,
-          category: e.category,
-          share: e.shared_expense_splits.reduce((sum, s) => sum + Number(s.share), 0),
+        shares: rows.map((r) => ({
+          expenseId: r.expense_id,
+          householdId: r.household_id,
+          date: r.expense_date,
+          description: r.description,
+          category: r.category,
+          share: Number(r.share),
         })),
-        linkedExpenseIds: linked.map((t) => t.shared_expense_id),
-        settlementIds: settlements.map((s) => s.id),
       }
     },
   })
 }
 
 function demoShares(): HouseholdShareData {
-  const { households, transactions } = useDemoStore.getState()
+  const { households } = useDemoStore.getState()
   const details = Object.values(households)
     .sort((a, b) => a.household.created_at.localeCompare(b.household.created_at))
   return {
@@ -105,7 +83,5 @@ function demoShares(): HouseholdShareData {
         share: e.splits.filter((s) => mine.has(s.member_id)).reduce((sum, s) => sum + s.share, 0),
       }))
     }),
-    linkedExpenseIds: transactions.flatMap((t) => (t.shared_expense_id ? [t.shared_expense_id] : [])),
-    settlementIds: details.flatMap((d) => d.settlements.map((s) => s.id)),
   }
 }

@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–042; the next free number is 043
+├── migrations/          ← 001–043; the next free number is 044
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -228,8 +228,8 @@ description    text
 payment_method text                       -- 'Cash' | 'MFS - bKash' | 'MFS - Nagad' | 'Bank Transfer' | 'Card'
 account        text                       -- 'Cash' | 'bKash' | 'BRAC Bank Savings' | 'Prime Bank' etc.
 event_id          uuid REFERENCES events(id) ON DELETE SET NULL                 -- 020
-shared_expense_id uuid REFERENCES shared_expenses(id) ON DELETE SET NULL        -- 022, unique per user
-settlement_id     uuid REFERENCES household_settlements(id) ON DELETE SET NULL  -- 022, unique per user
+shared_expense_id uuid REFERENCES shared_expenses(id) ON DELETE SET NULL        -- 022, unique per user; old copies only
+settlement_id     uuid REFERENCES household_settlements(id) ON DELETE SET NULL  -- 022, unique per user; old copies only
 receipt_path      text                    -- 023, path in the private 'receipts' bucket
 created_at     timestamptz DEFAULT now()
 ```
@@ -689,7 +689,10 @@ Rules that must hold (full list in `docs/HOUSEHOLD.md`):
   request that was closed with no line saying so reads "Replaced", so log every other way of closing one.
 - Members can edit their own expense for 7 minutes, then need an admin-approved edit request.
 - Leaving or removal keeps the member row, so history stays correct.
-- Personal tables stay private. The personal-expense bridge (`lib/householdBridge.ts`) is opt-in.
+- Personal tables stay private, and household money never enters them. Copies made by older versions (`shared_expense_id`
+  or `settlement_id`) count nowhere: `useExpenses()` leaves them out unless a list or export asks for
+  `includeHouseholdCopies`, and SQL that adds up `transactions` must skip them. A user's real household spending is
+  `get_my_household_shares()` (043).
 
 UI: `HouseholdPage` (hub), `HouseholdDetailPage`, `HouseholdSettingsPage` + `components/household/`. Maths
 is in `lib/household.ts` (integer cents).

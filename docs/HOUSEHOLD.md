@@ -60,4 +60,8 @@ Every phase and every SQL/UI change must strictly enforce all invariants below:
    - Deleting an account sets `user_id` to NULL. Triggers then drop the row to `member` and pass ownership to the longest-standing admin, else the longest-standing member with an account, else close the household.
 10. **Personal Finance Isolation**
     - Existing personal tables (`transactions`, `categories`, `person_ledger`, etc.) keep their `auth.uid() = user_id` RLS untouched.
-    - The Personal Expenses bridge only triggers or offers sync for **verified** settlements (never `pending` or `rejected` ones).
+    - Household money never enters personal expenses. Nothing is copied since `043`; copies made by older versions
+      (`shared_expense_id` or `settlement_id` set) stay visible with a label, and `isHouseholdCopy()` keeps them out of
+      every total, budget and email.
+    - What a member really spent is their own share, on the date of the expense: `get_my_household_shares()` (`043`), which
+      also covers households they have left. Payments between members are never spending or income.

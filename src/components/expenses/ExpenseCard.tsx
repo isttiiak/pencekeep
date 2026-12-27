@@ -7,6 +7,7 @@ import { ReceiptBadge } from '@/components/common/ReceiptUploader'
 import type { FinEvent } from '@/types/event.types'
 import type { Transaction } from '@/types/expense.types'
 import { safeEventColor } from '@/lib/events'
+import { isHouseholdCopy } from '@/lib/householdBridge'
 import { formatCurrency } from '@/lib/utils'
 import { useDeleteExpense, useUpdateExpense } from '@/hooks/useExpenses'
 import { formatPaymentMethod } from '@/lib/region'
@@ -44,7 +45,10 @@ export default function ExpenseCard({ txn, onEdit, activeEvents, onRepeat, selec
     ?? (insideEvent ? (txn.type === 'Income' ? 'Contribution' : 'General') : txn.event?.name ?? 'Uncategorised')
   const icon = CATEGORY_ICON_MAP[catName] ?? '📌'
   const isIncome = txn.type === 'Income'
-  const canAssignEvent = !txn.event_id && Boolean(activeEvents && activeEvents.length > 0)
+  // Copied from a household by an older version. It isn't counted, so adding it
+  // to an event or repeating it would only bring household money back in.
+  const householdCopy = isHouseholdCopy(txn)
+  const canAssignEvent = !householdCopy && !txn.event_id && Boolean(activeEvents && activeEvents.length > 0)
 
   useEffect(() => {
     if (!eventMenuOpen) return
@@ -110,8 +114,13 @@ export default function ExpenseCard({ txn, onEdit, activeEvents, onRepeat, selec
         {txn.description && (
           <div className="expense-card-desc">{txn.description}</div>
         )}
-        {(txn.payment_method || (txn.event && !insideEvent) || txn.receipt_path) && (
+        {(txn.payment_method || (txn.event && !insideEvent) || txn.receipt_path || householdCopy) && (
           <div className="expense-card-chips">
+            {householdCopy && (
+              <span className="expense-card-method-chip" title="Household money is kept in Household and isn't counted here">
+                Household · not counted
+              </span>
+            )}
             {txn.payment_method && (
               <span className="expense-card-method-chip">{formatPaymentMethod(txn.payment_method)}</span>
             )}
@@ -192,7 +201,7 @@ export default function ExpenseCard({ txn, onEdit, activeEvents, onRepeat, selec
         >
           <Edit2 size={13} /> Edit
         </button>
-        {onRepeat && (
+        {onRepeat && !householdCopy && (
           <button
             type="button"
             className="expense-action-btn expense-action-repeat"

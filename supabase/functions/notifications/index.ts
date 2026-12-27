@@ -120,6 +120,9 @@ async function runBudgetAlerts(supabase: SupabaseClient) {
       .eq('user_id', user.id)
       .eq('type', 'Expense')
       .gte('txn_date', monthStart)
+      // Household money copied by older app versions isn't personal spending
+      .is('shared_expense_id', null)
+      .is('settlement_id', null)
     const spentByCategory = new Map<string, number>()
     for (const t of txns ?? []) {
       spentByCategory.set(t.category_id, (spentByCategory.get(t.category_id) ?? 0) + Number(t.amount))
@@ -140,6 +143,8 @@ async function runBudgetAlerts(supabase: SupabaseClient) {
         .in('category_id', rolling.map((b) => b.category_id))
         .gte('txn_date', from)
         .lte('txn_date', to)
+        .is('shared_expense_id', null)
+        .is('settlement_id', null)
       for (const t of prev ?? []) {
         lastMonthSpent.set(t.category_id, (lastMonthSpent.get(t.category_id) ?? 0) + Number(t.amount))
       }
@@ -196,6 +201,8 @@ async function runBudgetAlerts(supabase: SupabaseClient) {
         .eq('user_id', user.id)
         .eq('type', 'Expense')
         .in('event_id', eventIds)
+        .is('shared_expense_id', null)
+        .is('settlement_id', null)
 
       const spentByEvent = new Map<string, number>()
       for (const t of evTxns ?? []) {

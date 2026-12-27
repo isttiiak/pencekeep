@@ -53,9 +53,8 @@ export default function AnalyticsPage() {
   // Everything is worked out from the full history, so any period is complete
   const txnsQ = useExpenses({ from: null, to: null })
   const { data: txns = [], isLoading } = txnsQ
-  // A copied household payment only moves money, it isn't spending or income
   const allTxns = useMemo(
-    () => txns.filter((t) => !t.settlement_id && !(excludeEvents && t.event_id)),
+    () => (excludeEvents ? txns.filter((t) => !t.event_id) : txns),
     [txns, excludeEvents],
   )
   const firstMonth = useMemo(

@@ -61,7 +61,10 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const listRef = useRef<HTMLDivElement>(null)
 
   // Same key as the other pages' all-time fetch, so this is normally a cache hit.
-  const { data: transactions = [] } = useExpenses({ from: '2000-01-01', to: toISODateString(new Date()) })
+  const { data: transactions = [] } = useExpenses(
+    { from: '2000-01-01', to: toISODateString(new Date()) },
+    { includeHouseholdCopies: true },
+  )
   const { data: events = [] } = useEvents()
   const { data: persons = [] } = usePersons()
   const { data: investments = [] } = useInvestments()

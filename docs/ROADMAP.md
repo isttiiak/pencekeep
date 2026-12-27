@@ -111,9 +111,10 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
       user's own share, on the date of the expense. Build in this order:
   - [x] **a. Date ranges.** Presets, one month, or a custom range; year totals and category totals are complete, empty months
         show as zero, and copied household payments don't count.
-  - [ ] **b. Household separation.** Remove the options that copy shares and payments to personal expenses. Old copies stay
+  - [x] **b. Household separation.** Remove the options that copy shares and payments to personal expenses. Old copies stay
         visible with a label but stop counting in totals, budgets and emails. A function returns only the caller's own
-        shares, so leaving a household doesn't change past months. Needs a migration.
+        shares, so leaving a household doesn't change past months. Needs migration `043` and the updated
+        `notifications` function.
   - [ ] **c. Events and Household buttons**, used separately or together (Events on, Household off, choice remembered), and
         a card showing where the money went.
   - [ ] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.

@@ -28,7 +28,6 @@ function makeInput(over: Partial<AdvisorDataInput> = {}): AdvisorDataInput {
     householdShares: {
       households: [{ id: 'h1', name: 'Banani Flat', currency: 'BDT' }],
       shares: [{ expenseId: 'x1', householdId: 'h1', date: '2026-12-15', description: 'Rent', category: 'Rent', share: 6000 }],
-      linkedExpenseIds: [], settlementIds: [],
     },
     persons: [
       {

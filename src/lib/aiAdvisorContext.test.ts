@@ -368,8 +368,6 @@ describe('events and household share', () => {
       householdShares: {
         households: [{ id: hh.id, name: hh.name, currency: 'BDT' }],
         shares: [{ expenseId: 'x1', householdId: hh.id, date: '2026-12-11', description: 'Electricity bill', category: 'Utilities', share: 1750 }],
-        linkedExpenseIds: [],
-        settlementIds: [],
       },
       ...over,
     })

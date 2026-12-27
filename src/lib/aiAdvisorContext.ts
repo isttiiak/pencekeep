@@ -52,8 +52,8 @@ export interface AdvisorDataInput {
   events: FinEvent[]
   recurringRules: RecurringRule[]
   households: HouseholdHubSummary[]
-  // The user's own share of household expenses. Leave out to count only what
-  // is logged in personal expenses.
+  // The user's own share of household expenses. Leave out to count personal
+  // spending only.
   householdShares?: HouseholdShareData
   scope: AdvisorScope
   selectedMonth: string
@@ -286,10 +286,10 @@ export function buildAdvisorDossier(input: AdvisorDataInput, charCap = DOSSIER_C
     if (scope !== 'selected_month') {
       lines.push(sourceSummary(thisMonthTxns, `Month ${selectedMonth}`, redact))
     }
-    const { unlogged } = spendingSources(scopedTxns)
-    if (unlogged > 0) {
+    const shared = round2(spendingSources(scopedTxns).households.reduce((sum, h) => sum + h.amount, 0))
+    if (shared > 0) {
       lines.push(
-        `  ${formatCurrency(unlogged)} of the household share is not in the user's personal expense list, so their Expenses page shows a lower total. Budgets below count personal expenses only.`,
+        `  The household share (${formatCurrency(shared)}) is kept in Household, so the user's Expenses page shows a lower total. Budgets below count personal expenses only.`,
       )
     }
     sections.push(lines.join('\n'))

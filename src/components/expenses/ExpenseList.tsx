@@ -1,3 +1,4 @@
+import { isHouseholdCopy } from '@/lib/householdBridge'
 import { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import type { FinEvent } from '@/types/event.types'
@@ -77,7 +78,7 @@ export default function ExpenseList({
       animate="animate"
     >
       {grouped.map(([date, txns]) => {
-        const dayTotal = txns.reduce((sum, t) => sum + (t.type === 'Expense' ? t.amount : -t.amount), 0)
+        const dayTotal = txns.reduce((sum, t) => sum + (isHouseholdCopy(t) ? 0 : t.type === 'Expense' ? t.amount : -t.amount), 0)
 
         return (
           <motion.div key={date} className="expense-group" variants={staggerItem}>

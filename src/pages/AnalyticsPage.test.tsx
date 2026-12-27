@@ -116,10 +116,11 @@ describe('AnalyticsPage period', () => {
     expect(kpi(`Spent in Feb ${lastYear}`)).toHaveTextContent(formatCurrency(300))
   })
 
-  it('does not count a copied household payment as spending or income', async () => {
+  it('does not count household money copied to personal expenses', async () => {
     const today = toISODateString(now)
     renderWith([
-      txn('share', today, 500, { shared_expense_id: 'e1' }),
+      txn('mine', today, 500),
+      txn('share', today, 300, { shared_expense_id: 'e1' }),
       txn('paid', today, 500, { settlement_id: 's1' }),
       txn('received', today, 200, { settlement_id: 's2', type: 'Income' }),
     ])

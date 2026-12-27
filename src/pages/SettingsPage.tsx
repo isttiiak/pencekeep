@@ -427,10 +427,10 @@ function ExportSection() {
   const demoPersons = useDemoStore((s) => s.persons)
 
   // Current month
-  const transactionsQ = useExpenses()
+  const transactionsQ = useExpenses(undefined, { includeHouseholdCopies: true })
   const { data: transactions = [] } = transactionsQ
   // All-time (including future-dated event bookings)
-  const { data: allTransactions = [] } = useExpenses({ from: null, to: null })
+  const { data: allTransactions = [] } = useExpenses({ from: null, to: null }, { includeHouseholdCopies: true })
   // Persons with nested ledgers + payments
   const personsQ = usePersons()
   const { data: persons = [] } = personsQ
@@ -561,7 +561,7 @@ function ImportSection() {
   // Existing transactions to check incoming rows against for likely
   // duplicates. Same all-time query shape ExportSection uses, so it shares
   // that cache entry rather than issuing a second fetch.
-  const { data: existingTxns = [] } = useExpenses({ from: null, to: null })
+  const { data: existingTxns = [] } = useExpenses({ from: null, to: null }, { includeHouseholdCopies: true })
 
   const fileRef = useRef<HTMLInputElement>(null)
   const [table, setTable] = useState<{ headers: string[]; rows: CsvRow[] } | null>(null)
@@ -1356,7 +1356,7 @@ function DangerSection() {
   const [activeOp, setActiveOp]     = useState<string | null>(null)
   const { profile }                 = useAuthStore()
   const userId                      = useAuthStore((s) => s.user?.id)
-  const { data: transactions = [] } = useExpenses({ from: null, to: null })   // all-time for export count (incl. future-dated event bookings)
+  const { data: transactions = [] } = useExpenses({ from: null, to: null }, { includeHouseholdCopies: true })   // all-time for export count (incl. future-dated event bookings)
   const { data: persons = [] } = usePersons()
   const { data: investments = [] } = useInvestments()
   const { data: events = [] } = useEvents()

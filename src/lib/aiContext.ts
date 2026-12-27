@@ -9,7 +9,7 @@ import { computeEventBurnMetrics, computeEventSummary, formatBudgetPct, formatEv
 import { detectRecurringCandidates } from './recurring'
 import { formatMoney } from './household'
 import { maskEntityName } from './aiPrivacy'
-import { isUnloggedShare, spendingSources, type AITransaction } from './aiHouseholdShare'
+import { spendingSources, type AITransaction } from './aiHouseholdShare'
 import type { Transaction } from '@/types/expense.types'
 import type { PersonWithLedgers } from '@/types/ledger.types'
 import type { Investment } from '@/types/investment.types'
@@ -516,7 +516,7 @@ export function buildRecurringAuditContext(
   const active = rules.filter((r) => r.is_active && (!expensesOnly || r.type === 'Expense'))
   const candidates = detectRecurringCandidates(
     // Household bills have their own schedule; suggesting a personal one would log them twice
-    allTxns.filter((t) => !isUnloggedShare(t)),
+    allTxns.filter((t) => !t.shared_expense_id),
     rules,
     parseDate(today),
   ).filter(

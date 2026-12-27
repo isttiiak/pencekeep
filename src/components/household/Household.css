@@ -982,15 +982,6 @@
   flex-direction: column;
   gap: 6px;
 }
-.hh-bridge {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-}
 .hh-bridge-check {
   display: flex;
   align-items: center;
@@ -999,10 +990,6 @@
   font-weight: 500;
   color: var(--text-primary);
   cursor: pointer;
-}
-.hh-bridge-hint {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 .hh-bridge-note {
   padding: 9px 12px;

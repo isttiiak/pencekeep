@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAllRows } from '@/lib/supabase'
+import { isHouseholdCopy } from '@/lib/householdBridge'
 import { carryoverAmount, previousMonthRange } from '@/lib/budgetRollover'
 import { round2, toISODateString } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
@@ -32,6 +33,7 @@ export function useBudgets(month: string = toISODateString(new Date()).slice(0, 
           for (const t of transactions) {
             if (
               t.type === 'Expense' &&
+              !isHouseholdCopy(t) &&
               t.category_id &&
               rollingIds.has(t.category_id) &&
               t.txn_date >= from &&
@@ -72,6 +74,8 @@ export function useBudgets(month: string = toISODateString(new Date()).slice(0, 
             .in('category_id', rolling.map((b) => b.category_id))
             .gte('txn_date', from)
             .lte('txn_date', to)
+            .is('shared_expense_id', null)
+            .is('settlement_id', null)
             .order('id')
             .range(f, t),
         )

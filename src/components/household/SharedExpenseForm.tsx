@@ -8,7 +8,7 @@ import { isAIReady } from '@/lib/groq'
 import { useAISettingsVersion } from '@/lib/aiKeySync'
 import { parseNaturalLanguageSharedExpense } from '@/lib/aiParseSharedExpense'
 import { scaleIn } from '@/lib/animations'
-import { round2, toISODateString, getActiveCurrency } from '@/lib/utils'
+import { round2, toISODateString } from '@/lib/utils'
 import {
   canLogExpenseForOthers,
   formatMoney,
@@ -18,12 +18,6 @@ import {
 } from '@/lib/household'
 import { deleteReceipt } from '@/lib/receipts'
 import {
-  buildPersonalTxnFromSharedExpense,
-  getMyShare,
-  isCurrencyCompatible,
-  matchPersonalCategoryId,
-} from '@/lib/householdBridge'
-import {
   getLastHouseholdPaymentMethod,
   setLastHouseholdPaymentMethod,
 } from '@/lib/householdPrefs'
@@ -32,9 +26,6 @@ import {
   useAddHouseholdPaymentMethod,
   useSaveSharedExpense,
 } from '@/hooks/useHousehold'
-import { useCategories } from '@/hooks/useCategories'
-import { useLinkedPersonalTransaction, useUpsertLinkedExpense } from '@/hooks/useExpenses'
-import { useAuthStore } from '@/stores/authStore'
 import { useModalA11y } from '@/hooks/useModalA11y'
 import { DemoBlockedError } from '@/hooks/useDemoGuard'
 import type {
@@ -90,11 +81,6 @@ export default function SharedExpenseForm({
   const { mutateAsync: save, isPending } = useSaveSharedExpense()
   const { mutateAsync: addCategory, isPending: addingCat } = useAddHouseholdCategory()
   const { mutateAsync: addPaymentMethod, isPending: addingMethod } = useAddHouseholdPaymentMethod()
-  const { mutateAsync: upsertLinked, isPending: isSyncingPersonal } = useUpsertLinkedExpense()
-  const { data: expenseCategories = [] } = useCategories('Expense')
-  const { data: linkedTxn } = useLinkedPersonalTransaction(editing ? { sharedExpenseId: editing.id } : null)
-  const profileCurrency = useAuthStore((s) => s.profile?.currency)
-  const activeCurrency = profileCurrency ?? getActiveCurrency()
   const fmt = (n: number) => formatMoney(n, household.currency)
 
   const canPickAnyPayer = canLogExpenseForOthers(myRole, household.who_can_log_for_others)
@@ -193,8 +179,6 @@ export default function SharedExpenseForm({
     () => Object.fromEntries((editing?.splits ?? []).map((s) => [s.member_id, String(s.share)])),
   )
   const [submitted, setSubmitted] = useState(false)
-  const [logOverride, setLogOverride] = useState<boolean | null>(null)
-  const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined)
 
   useAISettingsVersion() // re-render when AI settings arrive from the account
   const showQuickFill = !editing && isAIReady()
@@ -305,15 +289,6 @@ export default function SharedExpenseForm({
 
   const assigned = round2(splits.reduce((sum, s) => sum + s.share, 0))
   const remaining = round2(amountNum - assigned)
-  const myShare = getMyShare(splits, meId)
-  const currencyOk = isCurrencyCompatible(household.currency, activeCurrency)
-  const logToPersonal = logOverride ?? Boolean(linkedTxn)
-  const autoCategoryId = useMemo(
-    () => matchPersonalCategoryId(category, expenseCategories),
-    [category, expenseCategories],
-  )
-  const selectedCategoryId =
-    categoryOverride !== undefined ? categoryOverride : (linkedTxn?.category_id ?? autoCategoryId)
 
   let error = ''
   if (!description.trim()) error = 'Add a description'
@@ -389,7 +364,7 @@ export default function SharedExpenseForm({
     try {
       const prevReceipt = editing?.receipt_path ?? null
       const clearingReceipt = Boolean(prevReceipt && !receiptPath)
-      const savedId = await save({
+      await save({
         id: editing?.id,
         household_id: household.id,
         paid_by: effectivePaidBy,
@@ -408,23 +383,6 @@ export default function SharedExpenseForm({
       }
       if (paymentMethod) {
         setLastHouseholdPaymentMethod(household.id, paymentMethod)
-      }
-      if (logToPersonal && meId && myShare > 0 && currencyOk && savedId) {
-        const payload = buildPersonalTxnFromSharedExpense({
-          sharedExpenseId: savedId,
-          householdName: household.name,
-          description: description.trim(),
-          category: category || null,
-          date,
-          myShare,
-          categories: expenseCategories,
-          overrideCategoryId: selectedCategoryId ?? null,
-        })
-        try {
-          await upsertLinked(payload)
-        } catch {
-          // Toast handled by useUpsertLinkedExpense
-        }
       }
       onClose()
     } catch (err) {
@@ -825,53 +783,11 @@ export default function SharedExpenseForm({
             label="Bill / receipt"
           />
 
-          {meId && myShare > 0 && (
-            currencyOk ? (
-              <div className="hh-bridge">
-                <label className="hh-bridge-check">
-                  <input
-                    type="checkbox"
-                    checked={logToPersonal}
-                    onChange={(e) => setLogOverride(e.target.checked)}
-                  />
-                  <span>Also log my share ({fmt(myShare)}) to Personal Expenses</span>
-                </label>
-                {linkedTxn && (
-                  <span className="hh-bridge-hint">
-                    {logToPersonal
-                      ? 'Updates your existing linked personal transaction.'
-                      : 'Already linked. Unchecking leaves your existing personal transaction as-is.'}
-                  </span>
-                )}
-                {logToPersonal && (
-                  <div className="hh-field">
-                    <label className="hh-label" htmlFor="hx-personal-cat">Personal category</label>
-                    <select
-                      id="hx-personal-cat"
-                      className="hh-input"
-                      value={selectedCategoryId ?? ''}
-                      onChange={(e) => setCategoryOverride(e.target.value || null)}
-                    >
-                      <option value="">Uncategorised</option>
-                      {expenseCategories.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="hh-bridge-note">
-                Personal expense sync is unavailable because this household uses {household.currency}, while your personal currency is {activeCurrency}.
-              </div>
-            )
-          )}
-
           {submitted && error && <p className="hh-error">{error}</p>}
           <div className="hh-actions">
             <button type="button" className="hh-ghost-btn" onClick={onClose}>Cancel</button>
-            <button className="btn-primary" disabled={isPending || isSyncingPersonal}>
-              {isPending || isSyncingPersonal ? 'Saving…' : editing ? 'Save changes' : 'Add expense'}
+            <button className="btn-primary" disabled={isPending}>
+              {isPending ? 'Saving…' : editing ? 'Save changes' : 'Add expense'}
             </button>
           </div>
         </form>

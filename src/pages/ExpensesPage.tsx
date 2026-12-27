@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Receipt, Filter, X, CalendarRange, CalendarDays, CheckSquare } from 'lucide-react'
+import { isHouseholdCopy } from '@/lib/householdBridge'
 import { useExpenses } from '@/hooks/useExpenses'
 import { useEvents } from '@/hooks/useEvents'
 import { useBudgets } from '@/hooks/useBudgets'
@@ -112,7 +113,7 @@ export default function ExpensesPage() {
     event_filter: eventFilter === 'All' ? undefined : eventFilter,
   }
 
-  const transactionsQ = useExpenses(filters)
+  const transactionsQ = useExpenses(filters, { includeHouseholdCopies: true })
   const { data: transactions = [], isLoading } = transactionsQ
   const eventsQ = useEvents()
   const { data: events = [] } = eventsQ
@@ -223,10 +224,16 @@ export default function ExpensesPage() {
     return spend
   }, [allTxns, monthFrom, monthTo])
 
+  const countedTransactions = useMemo(
+    () => displayedTransactions.filter((t) => !isHouseholdCopy(t)),
+    [displayedTransactions],
+  )
+  const uncounted = displayedTransactions.length - countedTransactions.length
+
   const { totalExpense, regularExpense, eventExpense, totalIncome } = useMemo(() => {
-    const split = splitMonthlySpend(displayedTransactions)
+    const split = splitMonthlySpend(countedTransactions)
     let income = 0
-    for (const t of displayedTransactions) {
+    for (const t of countedTransactions) {
       if (t.type === 'Income') income += t.amount
     }
     return {
@@ -235,7 +242,7 @@ export default function ExpensesPage() {
       eventExpense: split.eventExpense,
       totalIncome: income,
     }
-  }, [displayedTransactions])
+  }, [countedTransactions])
 
   const activeEvents = useMemo(
     () => events.filter((ev) => ev.status === 'active'),
@@ -306,6 +313,11 @@ export default function ExpensesPage() {
           {eventExpense > 0 && (
             <div className="summary-sub">
               Regular: {formatCurrency(regularExpense)} · Events: {formatCurrency(eventExpense)}
+            </div>
+          )}
+          {uncounted > 0 && (
+            <div className="summary-sub">
+              {uncounted} household {uncounted === 1 ? 'entry' : 'entries'} not counted
             </div>
           )}
           {isCurrentMonth && streak > 0 && (

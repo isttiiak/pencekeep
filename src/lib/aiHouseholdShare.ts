@@ -1,4 +1,4 @@
-import { isCurrencyCompatible } from './householdBridge'
+import { isCurrencyCompatible, isHouseholdCopy } from './householdBridge'
 import { round2 } from './utils'
 import type { Transaction } from '@/types/expense.types'
 
@@ -6,7 +6,8 @@ export interface HouseholdShare {
   expenseId: string
   householdId: string
   date: string
-  description: string
+  // Null once the user has left the household
+  description: string | null
   category: string | null
   share: number
 }
@@ -15,10 +16,6 @@ export interface HouseholdShareData {
   // Ordered by creation, so "Household 1" means the same one everywhere
   households: Array<{ id: string; name: string; currency: string }>
   shares: HouseholdShare[]
-  // Shared expenses already copied to personal expenses by the household bridge
-  linkedExpenseIds: string[]
-  // Settlements in these households, which only move money already counted as a share
-  settlementIds: string[]
 }
 
 export type AITransaction = Transaction & { householdName?: string }
@@ -37,54 +34,30 @@ export function setIncludeHousehold(include: boolean): void {
 
 const SHARE_ID_PREFIX = 'household-share:'
 
-// True for rows made from a household share, not stored in personal expenses.
-export function isUnloggedShare(t: Pick<Transaction, 'id'>): boolean {
-  return t.id.startsWith(SHARE_ID_PREFIX)
-}
-
 export function householdLabel(data: HouseholdShareData, id: string, mask: boolean): string {
   const index = data.households.findIndex((h) => h.id === id)
   if (mask || index < 0) return `Household ${index + 1}`
   return data.households[index].name
 }
 
-// Personal transactions plus the user's share of household expenses, each
-// counted once:
-// - a share already copied to personal expenses is not added again
-// - settlements are left out, because the share they pay for is counted
-// - shares in another currency are left out, since amounts can't be added up
+// Personal transactions plus the user's share of household expenses. Household
+// money copied to personal expenses by older versions is left out, because the
+// share itself is counted. Shares in another currency are left out too, since
+// amounts can't be added up.
 export function mergeHouseholdShares(
   txns: Transaction[],
   data: HouseholdShareData | undefined,
   opts: { currency: string; from?: string; to?: string; maskContacts?: boolean },
 ): AITransaction[] {
-  if (!data) return txns
+  const personal = txns.filter((t) => !isHouseholdCopy(t))
+  if (!data) return personal
   const mask = opts.maskContacts === true
   const currencyOf = new Map(data.households.map((h) => [h.id, h.currency]))
-  const shareById = new Map(data.shares.map((s) => [s.expenseId, s]))
-  const settlements = new Set(data.settlementIds)
-  const linked = new Set(data.linkedExpenseIds)
-  for (const t of txns) if (t.shared_expense_id) linked.add(t.shared_expense_id)
-
-  const personal: AITransaction[] = txns
-    .filter((t) => !(t.settlement_id && settlements.has(t.settlement_id)))
-    .map((t) => {
-      const share = t.shared_expense_id ? shareById.get(t.shared_expense_id) : undefined
-      if (!share) return t
-      return {
-        ...t,
-        householdName: householdLabel(data, share.householdId, mask),
-        description: mask
-          ? (t.description?.replace(/\(Household: .*\)\s*$/, '(Household)') ?? null)
-          : t.description,
-      }
-    })
 
   const added = data.shares
     .filter(
       (s) =>
         s.share > 0 &&
-        !linked.has(s.expenseId) &&
         isCurrencyCompatible(currencyOf.get(s.householdId) ?? '', opts.currency) &&
         (!opts.from || s.date >= opts.from) &&
         (!opts.to || s.date <= opts.to),
@@ -124,7 +97,6 @@ export interface SpendingSources {
   personal: number
   events: Array<{ name: string; amount: number }>
   households: Array<{ name: string; amount: number }>
-  unlogged: number
   total: number
 }
 
@@ -132,12 +104,10 @@ export function spendingSources(txns: AITransaction[]): SpendingSources {
   const events = new Map<string, number>()
   const households = new Map<string, number>()
   let personal = 0
-  let unlogged = 0
   let total = 0
   for (const t of txns) {
     if (t.type !== 'Expense') continue
     total += t.amount
-    if (isUnloggedShare(t)) unlogged += t.amount
     if (t.shared_expense_id) {
       const name = t.householdName ?? 'Household'
       households.set(name, (households.get(name) ?? 0) + t.amount)
@@ -156,7 +126,6 @@ export function spendingSources(txns: AITransaction[]): SpendingSources {
     personal: round2(personal),
     events: list(events),
     households: list(households),
-    unlogged: round2(unlogged),
     total: round2(total),
   }
 }

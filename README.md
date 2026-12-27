@@ -60,7 +60,7 @@ Pencekeep is an open-source personal finance app (part of the [Bustandeen](https
 - Log shared expenses with equal, weighted or custom splits, receipts and recurring household bills
 - **Owner, admin and member roles**, with payments that count only once the receiver verifies them
 - Payment requests, in-app notifications, an activity log, analytics, and PDF or CSV reports
-- Optional link between shared bills and your personal expenses
+- Household money stays separate: shared bills and payments never change your personal expenses
 - Compute **minimal settlement transfers** automatically to square up balances and record settlements
 
 ### 🏦 Lent & Debt

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  ArrowRightLeft,
   Ban,
   Check,
   Clock,
@@ -11,7 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { ReceiptPreviewThumb } from '@/components/common/ReceiptUploader'
-import { formatDate, getActiveCurrency, relativeTime } from '@/lib/utils'
+import { formatDate, relativeTime } from '@/lib/utils'
 import { computeExtra, formatMoney, type SuggestedTransfer } from '@/lib/household'
 import { currentRequests, isRequestAnswered } from '@/lib/householdPending'
 import {
@@ -20,22 +19,11 @@ import {
   getHouseholdShareUrl,
 } from '@/lib/householdShareText'
 import {
-  buildPersonalTxnFromSettlement,
-  canSyncSettlementToPersonal,
-  getSettlementDirection,
-  isCurrencyCompatible,
-  matchPersonalCategoryId,
-} from '@/lib/householdBridge'
-import {
   useDeclinePaymentRequest,
   useRejectSettlement,
   useVerifySettlement,
   useVoidSettlement,
 } from '@/hooks/useHousehold'
-import { useCategories } from '@/hooks/useCategories'
-import { useLinkedPersonalTransaction, useUpsertLinkedExpense } from '@/hooks/useExpenses'
-import { useIsExpensesOnly } from '@/hooks/useTrackingMode'
-import { useAuthStore } from '@/stores/authStore'
 import { useUIStore } from '@/stores/uiStore'
 import { RequestActions, WaitingPaymentActions } from './MoneyActions'
 import type { SettleFormInitial } from './SettleForm'
@@ -75,12 +63,6 @@ export default function PaymentsPanel({
   onOpenRequestPayment,
 }: PaymentsPanelProps) {
   const addToast = useUIStore((s) => s.addToast)
-  const profileCurrency = useAuthStore((s) => s.profile?.currency)
-  const activeCurrency = profileCurrency ?? getActiveCurrency()
-  const isExpensesOnly = useIsExpensesOnly()
-  const { data: incomeCategories = [] } = useCategories('Income')
-  const { mutateAsync: upsertLinked } = useUpsertLinkedExpense()
-
   const { mutateAsync: verifySettlement, isPending: verifying } = useVerifySettlement()
   const { mutateAsync: rejectSettlement, isPending: rejecting } = useRejectSettlement()
   const { mutateAsync: voidSettlement, isPending: voiding } = useVoidSettlement()
@@ -90,9 +72,7 @@ export default function PaymentsPanel({
   const [rejectReason, setRejectReason] = useState('')
   const [voidingId, setVoidingId] = useState<string | null>(null)
   const [voidReason, setVoidReason] = useState('')
-  const [syncOpenId, setSyncOpenId] = useState<string | null>(null)
   const [refusedExtraIds, setRefusedExtraIds] = useState<Record<string, boolean>>({})
-  const [syncOnVerifyIds, setSyncOnVerifyIds] = useState<Record<string, boolean>>({})
 
   const fmt = (n: number) => formatMoney(n, household.currency)
   const nameOf = (id: string) => (id === meId ? 'You' : members.find((m) => m.id === id)?.name ?? 'Someone')
@@ -107,36 +87,6 @@ export default function PaymentsPanel({
   async function handleVerify(s: HouseholdSettlement) {
     try {
       await verifySettlement({ id: s.id, household_id: household.id, keep_extra: !refusedExtraIds[s.id] })
-      const shouldSync = Boolean(syncOnVerifyIds[s.id])
-      if (
-        shouldSync &&
-        canSyncSettlementToPersonal({
-          settlement: { ...s, status: 'verified' },
-          meId,
-          householdCurrency: household.currency,
-          activeCurrency,
-          isExpensesOnly,
-        })
-      ) {
-        const direction = getSettlementDirection(s.from_member, s.to_member, meId)
-        if (direction) {
-          const counterpartyId = direction === 'paid' ? s.to_member : s.from_member
-          const counterpartyName = members.find((m) => m.id === counterpartyId)?.name ?? 'Household member'
-          const defaultCat = direction === 'received' ? (incomeCategories[0]?.id ?? null) : null
-          await upsertLinked(
-            buildPersonalTxnFromSettlement({
-              settlementId: s.id,
-              householdName: household.name,
-              counterpartyName,
-              direction,
-              amount: s.amount,
-              date: s.settled_on,
-              categoryId: defaultCat,
-              note: s.note,
-            }),
-          )
-        }
-      }
     } catch {
       // Toast handled by hook
     }
@@ -214,15 +164,6 @@ export default function PaymentsPanel({
               const canVerify =
                 !isDisabled &&
                 (s.to_member === meId || (isAdmin && toMember?.user_id === null))
-              const canOfferVerifySync =
-                s.to_member === meId &&
-                canSyncSettlementToPersonal({
-                  settlement: { ...s, status: 'verified' },
-                  meId,
-                  householdCurrency: household.currency,
-                  activeCurrency,
-                  isExpensesOnly,
-                })
 
               return (
                 <div key={s.id} className="hh-row">
@@ -295,19 +236,6 @@ export default function PaymentsPanel({
                         keep={!refusedExtraIds[s.id]}
                         onChange={(keep) => setRefusedExtraIds((prev) => ({ ...prev, [s.id]: !keep }))}
                       />
-                    </div>
-                  )}
-
-                  {canVerify && canOfferVerifySync && (
-                    <div style={{ padding: '0 14px 10px' }}>
-                      <label className="hh-bridge-check" style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(syncOnVerifyIds[s.id])}
-                          onChange={(e) => setSyncOnVerifyIds((prev) => ({ ...prev, [s.id]: e.target.checked }))}
-                        />
-                        <span>Also record as Income ({fmt(s.amount)}) in Personal Expenses when I verify</span>
-                      </label>
                     </div>
                   )}
 
@@ -465,17 +393,6 @@ export default function PaymentsPanel({
           </h3>
           <div className="hh-list">
             {verifiedRows.map((s) => {
-              const involved = meId !== null && (s.from_member === meId || s.to_member === meId)
-              const canSync = canSyncSettlementToPersonal({
-                settlement: s,
-                meId,
-                householdCurrency: household.currency,
-                activeCurrency,
-                isExpensesOnly,
-              })
-              const currencyMismatch =
-                involved && !isCurrencyCompatible(household.currency, activeCurrency)
-
               return (
                 <div key={s.id} className="hh-row">
                   <div className="hh-row-main" style={{ cursor: 'default', flexWrap: 'wrap' }}>
@@ -501,21 +418,6 @@ export default function PaymentsPanel({
 
                     <span className="hh-row-right" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span className="hh-row-amount">{fmt(s.amount)}</span>
-                      {canSync && (
-                        <button
-                          type="button"
-                          className="hh-ghost-btn"
-                          style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={() => setSyncOpenId(syncOpenId === s.id ? null : s.id)}
-                        >
-                          <ArrowRightLeft size={12} /> Sync to Personal
-                        </button>
-                      )}
-                      {currencyMismatch && (
-                        <span className="hh-badge" title={`Household uses ${household.currency}; personal currency is ${activeCurrency}`}>
-                          {household.currency} ≠ {activeCurrency}
-                        </span>
-                      )}
                       {isAdmin && !isDisabled && (
                         <button
                           type="button"
@@ -531,16 +433,6 @@ export default function PaymentsPanel({
                       )}
                     </span>
                   </div>
-
-                  {syncOpenId === s.id && meId && (
-                    <VerifiedSettlementSyncBox
-                      settlement={s}
-                      household={household}
-                      members={members}
-                      meId={meId}
-                      onDone={() => setSyncOpenId(null)}
-                    />
-                  )}
 
                   {voidingId === s.id && (
                     <div className="hh-row-detail">
@@ -608,88 +500,6 @@ export default function PaymentsPanel({
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function VerifiedSettlementSyncBox({
-  settlement,
-  household,
-  members,
-  meId,
-  onDone,
-}: {
-  settlement: HouseholdSettlement
-  household: Household
-  members: HouseholdMember[]
-  meId: string
-  onDone: () => void
-}) {
-  const direction = getSettlementDirection(settlement.from_member, settlement.to_member, meId) ?? 'paid'
-  const txnType: 'Expense' | 'Income' = direction === 'received' ? 'Income' : 'Expense'
-  const { data: categories = [] } = useCategories(txnType)
-  const { data: linkedTxn } = useLinkedPersonalTransaction({ settlementId: settlement.id })
-  const { mutateAsync: upsertLinked, isPending } = useUpsertLinkedExpense()
-
-  const defaultCategoryId =
-    txnType === 'Expense'
-      ? matchPersonalCategoryId(null, categories)
-      : (categories[0]?.id ?? null)
-
-  const [categoryOverride, setCategoryOverride] = useState<string | null | undefined>(undefined)
-  const selectedCategoryId =
-    categoryOverride !== undefined
-      ? categoryOverride
-      : (linkedTxn?.category_id ?? defaultCategoryId)
-
-  async function handleSync() {
-    const counterpartyId = direction === 'paid' ? settlement.to_member : settlement.from_member
-    const counterpartyName = members.find((m) => m.id === counterpartyId)?.name ?? 'Household member'
-    const payload = buildPersonalTxnFromSettlement({
-      settlementId: settlement.id,
-      householdName: household.name,
-      counterpartyName,
-      direction,
-      amount: settlement.amount,
-      date: settlement.settled_on,
-      categoryId: selectedCategoryId ?? null,
-      note: settlement.note,
-    })
-    try {
-      await upsertLinked(payload)
-      onDone()
-    } catch {
-      // Toast handled by hook
-    }
-  }
-
-  return (
-    <div className="hh-row-detail">
-      <div className="hh-inline-prompt">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <span className="hh-label">
-            {linkedTxn ? 'Already synced: update personal transaction' : `Record as Personal ${txnType}`} ({formatMoney(settlement.amount, household.currency)})
-          </span>
-        </div>
-        <div className="hh-inline hh-inline-wrap">
-          <select
-            className="hh-input"
-            style={{ flex: 1, minWidth: 160 }}
-            value={selectedCategoryId ?? ''}
-            onChange={(e) => setCategoryOverride(e.target.value || null)}
-            aria-label="Personal category"
-          >
-            <option value="">Uncategorised</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-          <button type="button" className="hh-ghost-btn" onClick={onDone}>Cancel</button>
-          <button type="button" className="btn-primary" disabled={isPending} onClick={handleSync}>
-            {isPending ? 'Syncing…' : linkedTxn ? 'Update sync' : 'Save to Personal'}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }

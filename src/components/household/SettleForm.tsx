@@ -523,7 +523,7 @@ export default function SettleForm({
           <div className="hh-bridge-note">
             {changing && `This replaces the payment of ${fmt(changing.amount)}. `}
             Submitted as <strong>pending verification</strong>. Balances update once{' '}
-            {toMember?.user_id === null ? 'an admin' : (toMember?.name ?? 'the recipient')} verifies receipt, after which you can sync it to Personal Expenses.
+            {toMember?.user_id === null ? 'an admin' : (toMember?.name ?? 'the recipient')} verifies receipt.
           </div>
 
           {submitted && error && <p className="hh-error">{error}</p>}
