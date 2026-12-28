@@ -147,8 +147,8 @@ src/
 supabase/
 ├── migrations/          ← 001–043; the next free number is 044
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
-└── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
-                               tested in tests/summary-email.test.ts; index.ts holds the database and email calls
+└── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts, render.ts and alerts.ts are plain code,
+                               tested in tests/summary-email.test.ts and tests/budget-alerts.test.ts; index.ts holds the database and email calls
 ```
 
 Migrations run in numeric order and are never edited once released. See the `migrate` skill.

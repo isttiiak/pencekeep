@@ -1182,7 +1182,7 @@ function AISectionForm() {
 // ── Notifications ────────────────────────────────────────────────────────────
 type NotifyKey = 'notify_budget_alerts' | 'notify_weekly_digest' | 'notify_monthly_digest' | 'notify_year_end' | 'email_hide_amounts'
 const NOTIFY_ROWS: { key: NotifyKey; label: string; desc: string }[] = [
-  { key: 'notify_budget_alerts',  label: 'Budget exceeded',  desc: 'Email when a category goes over its monthly budget.' },
+  { key: 'notify_budget_alerts',  label: 'Budget alerts',    desc: 'Email when a category uses up its monthly budget, or an event reaches 80% or all of its budget.' },
   { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Mondays, only after a week with enough entries. Skipped when a monthly or year-end summary is close.' },
   { key: 'notify_monthly_digest', label: 'Monthly summary',  desc: 'On the 2nd: totals, top categories and budgets for the month before.' },
   { key: 'notify_year_end',       label: 'Year-end summary', desc: 'On 3 January: your whole year, with December included.' },

@@ -22,6 +22,7 @@
 // Optional:
 //   APP_URL — where links in emails go. Self-hosters: set it to your own address
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { eventAlert, eventThreshold, runChecks, type AlertCount } from './alerts.ts'
 import { escapeHtml, formatMoney } from './format.ts'
 import { brandHeader, renderHtml, renderText } from './render.ts'
 import { runSummaries, sendTestSummary, type SummaryDeps, type SummaryUser } from './run.ts'
@@ -96,156 +97,164 @@ const FOOTER = `<p>The Pencekeep Team</p>
 <p style="font-size:12px;color:#5d6b62"><a href="${escapeHtml(APP_URL)}/settings#emails" style="color:#5d6b62">Turn off this email or hide amounts</a></p>`
 
 // ── Budget-exceeded alerts ──────────────────────────────────────────────────
-async function runBudgetAlerts(supabase: SupabaseClient) {
-  const currentMonth = todayISO().slice(0, 7) // 'YYYY-MM'
-  const monthStart = `${currentMonth}-01`
+interface AlertUser { id: string; email: string; currency: string | null; email_hide_amounts: boolean | null }
 
+async function runBudgetAlerts(supabase: SupabaseClient): Promise<AlertCount> {
   const { data: users, error: usersErr } = await supabase
     .from('profiles').select('id, email, currency, email_hide_amounts').eq('notify_budget_alerts', true).is('deleted_at', null)
   if (usersErr) throw usersErr
 
+  // Separate checks: someone can have an event budget and no category budgets
+  return runChecks((users ?? []) as AlertUser[], [
+    (user) => categoryAlerts(supabase, user),
+    (user) => eventAlerts(supabase, user),
+  ])
+}
+
+async function categoryAlerts(supabase: SupabaseClient, user: AlertUser): Promise<AlertCount> {
+  const currentMonth = todayISO().slice(0, 7) // 'YYYY-MM'
+  const monthStart = `${currentMonth}-01`
   let sent = 0
   let failed = 0
-  for (const user of users ?? []) {
-    const hide = Boolean(user.email_hide_amounts)
-    const { data: budgets } = await supabase
-      .from('budget_limits')
-      .select('*, category:categories(name)')
-      .eq('user_id', user.id)
-    if (!budgets?.length) continue
+  const hide = Boolean(user.email_hide_amounts)
+  const { data: budgets } = await supabase
+    .from('budget_limits')
+    .select('*, category:categories(name)')
+    .eq('user_id', user.id)
+  if (!budgets?.length) return { sent, failed }
 
-    const { data: txns } = await supabase
+  const { data: txns } = await supabase
+    .from('transactions')
+    .select('category_id, amount, type')
+    .eq('user_id', user.id)
+    .eq('type', 'Expense')
+    .gte('txn_date', monthStart)
+    // Household money copied by older app versions isn't personal spending
+    .is('shared_expense_id', null)
+    .is('settlement_id', null)
+  const spentByCategory = new Map<string, number>()
+  for (const t of txns ?? []) {
+    spentByCategory.set(t.category_id, (spentByCategory.get(t.category_id) ?? 0) + Number(t.amount))
+  }
+
+  // Opt-in rollover (017_budget_rollover.sql): last month's unspent part of
+  // the base limit is added to this month's — same rule as the app's
+  // src/lib/budgetRollover.ts, so the email agrees with what the user sees.
+  const lastMonthSpent = new Map<string, number>()
+  const rolling = budgets.filter((b) => b.rollover && String(b.created_at).slice(0, 10) < monthStart)
+  if (rolling.length > 0) {
+    const { from, to } = previousMonthRange(currentMonth)
+    const { data: prev } = await supabase
       .from('transactions')
-      .select('category_id, amount, type')
+      .select('category_id, amount')
       .eq('user_id', user.id)
       .eq('type', 'Expense')
-      .gte('txn_date', monthStart)
-      // Household money copied by older app versions isn't personal spending
+      .in('category_id', rolling.map((b) => b.category_id))
+      .gte('txn_date', from)
+      .lte('txn_date', to)
       .is('shared_expense_id', null)
       .is('settlement_id', null)
-    const spentByCategory = new Map<string, number>()
-    for (const t of txns ?? []) {
-      spentByCategory.set(t.category_id, (spentByCategory.get(t.category_id) ?? 0) + Number(t.amount))
+    for (const t of prev ?? []) {
+      lastMonthSpent.set(t.category_id, (lastMonthSpent.get(t.category_id) ?? 0) + Number(t.amount))
+    }
+  }
+
+  for (const b of budgets) {
+    const spent = spentByCategory.get(b.category_id) ?? 0
+    const base = Number(b.monthly_limit)
+    const carry = rolling.includes(b) ? Math.max(0, base - (lastMonthSpent.get(b.category_id) ?? 0)) : 0
+    const limit = base + carry
+    if (spent < limit) continue
+
+    const { data: existing } = await supabase
+      .from('budget_alert_log')
+      .select('id')
+      .eq('user_id', user.id).eq('category_id', b.category_id).eq('alert_month', currentMonth)
+      .maybeSingle()
+    if (existing) continue
+
+    const categoryName = (b.category as unknown as { name: string } | null)?.name ?? 'a category'
+    const categoryNameHtml = escapeHtml(categoryName)
+    // A failed send for one user (e.g. Resend sandbox restrictions, a bad
+    // address) must not abort the loop for everyone else.
+    try {
+      await sendEmail(
+        user.email,
+        `Budget exceeded: ${categoryName}`,
+        `${HEADER}<p>${hide
+          ? `Your spending on <strong>${categoryNameHtml}</strong> has reached its budget this month.`
+          : `You've spent <strong>${formatMoney(spent, user.currency)}</strong> on <strong>${categoryNameHtml}</strong> this month, over your ${formatMoney(limit, user.currency)} budget${carry > 0 ? ` (including ${formatMoney(carry, user.currency)} rolled over from last month)` : ''}.`}</p>
+         ${FOOTER}`,
+      )
+      await supabase.from('budget_alert_log').insert({ user_id: user.id, category_id: b.category_id, alert_month: currentMonth })
+      sent++
+    } catch (err) {
+      console.error(`budget alert failed for user ${user.id}:`, err)
+      failed++
+    }
+  }
+
+  return { sent, failed }
+}
+
+// Active event budgets: a warning at 80%, another email at 100%
+async function eventAlerts(supabase: SupabaseClient, user: AlertUser): Promise<AlertCount> {
+  let sent = 0
+  let failed = 0
+  const { data: activeEvents } = await supabase
+    .from('events')
+    .select('id, name, budget')
+    .eq('user_id', user.id)
+    .eq('status', 'active')
+    .gt('budget', 0)
+
+  if (activeEvents?.length) {
+    const eventIds = activeEvents.map((ev) => ev.id)
+    const { data: evTxns } = await supabase
+      .from('transactions')
+      .select('event_id, amount')
+      .eq('user_id', user.id)
+      .eq('type', 'Expense')
+      .in('event_id', eventIds)
+      .is('shared_expense_id', null)
+      .is('settlement_id', null)
+
+    const spentByEvent = new Map<string, number>()
+    for (const t of evTxns ?? []) {
+      if (!t.event_id) continue
+      spentByEvent.set(t.event_id, (spentByEvent.get(t.event_id) ?? 0) + Number(t.amount))
     }
 
-    // Opt-in rollover (017_budget_rollover.sql): last month's unspent part of
-    // the base limit is added to this month's — same rule as the app's
-    // src/lib/budgetRollover.ts, so the email agrees with what the user sees.
-    const lastMonthSpent = new Map<string, number>()
-    const rolling = budgets.filter((b) => b.rollover && String(b.created_at).slice(0, 10) < monthStart)
-    if (rolling.length > 0) {
-      const { from, to } = previousMonthRange(currentMonth)
-      const { data: prev } = await supabase
-        .from('transactions')
-        .select('category_id, amount')
-        .eq('user_id', user.id)
-        .eq('type', 'Expense')
-        .in('category_id', rolling.map((b) => b.category_id))
-        .gte('txn_date', from)
-        .lte('txn_date', to)
-        .is('shared_expense_id', null)
-        .is('settlement_id', null)
-      for (const t of prev ?? []) {
-        lastMonthSpent.set(t.category_id, (lastMonthSpent.get(t.category_id) ?? 0) + Number(t.amount))
-      }
-    }
+    for (const ev of activeEvents) {
+      const budget = Number(ev.budget)
+      const spent = spentByEvent.get(ev.id) ?? 0
+      const threshold = eventThreshold(spent, budget)
+      if (!threshold) continue
 
-    for (const b of budgets) {
-      const spent = spentByCategory.get(b.category_id) ?? 0
-      const base = Number(b.monthly_limit)
-      const carry = rolling.includes(b) ? Math.max(0, base - (lastMonthSpent.get(b.category_id) ?? 0)) : 0
-      const limit = base + carry
-      if (spent < limit) continue
-
-      const { data: existing } = await supabase
-        .from('budget_alert_log')
+      const { data: existingEvAlert, error: logErr } = await supabase
+        .from('event_budget_alert_log')
         .select('id')
-        .eq('user_id', user.id).eq('category_id', b.category_id).eq('alert_month', currentMonth)
+        .eq('user_id', user.id)
+        .eq('event_id', ev.id)
+        .eq('threshold', threshold)
         .maybeSingle()
-      if (existing) continue
+      if (logErr || existingEvAlert) continue
 
-      const categoryName = (b.category as unknown as { name: string } | null)?.name ?? 'a category'
-      const categoryNameHtml = escapeHtml(categoryName)
-      // A failed send for one user (e.g. Resend sandbox restrictions, a bad
-      // address) must not abort the loop for everyone else.
+      const { subject, body } = eventAlert({
+        name: String(ev.name), spent, budget, threshold, currency: user.currency, hide: Boolean(user.email_hide_amounts),
+      })
+
       try {
-        await sendEmail(
-          user.email,
-          `Budget exceeded: ${categoryName}`,
-          `${HEADER}<p>${hide
-            ? `Your spending on <strong>${categoryNameHtml}</strong> has reached its budget this month.`
-            : `You've spent <strong>${formatMoney(spent, user.currency)}</strong> on <strong>${categoryNameHtml}</strong> this month, over your ${formatMoney(limit, user.currency)} budget${carry > 0 ? ` (including ${formatMoney(carry, user.currency)} rolled over from last month)` : ''}.`}</p>
-           ${FOOTER}`,
-        )
-        await supabase.from('budget_alert_log').insert({ user_id: user.id, category_id: b.category_id, alert_month: currentMonth })
+        await sendEmail(user.email, subject, `${HEADER}${body}${FOOTER}`)
+        await supabase.from('event_budget_alert_log').insert({
+          user_id: user.id,
+          event_id: ev.id,
+          threshold,
+        })
         sent++
       } catch (err) {
-        console.error(`budget alert failed for user ${user.id}:`, err)
+        console.error(`event budget alert failed for user ${user.id}:`, err)
         failed++
-      }
-    }
-
-    // Active event budget threshold alerts (80% warning / 100% exceeded)
-    const { data: activeEvents } = await supabase
-      .from('events')
-      .select('id, name, budget')
-      .eq('user_id', user.id)
-      .eq('status', 'active')
-      .gt('budget', 0)
-
-    if (activeEvents?.length) {
-      const eventIds = activeEvents.map((ev) => ev.id)
-      const { data: evTxns } = await supabase
-        .from('transactions')
-        .select('event_id, amount')
-        .eq('user_id', user.id)
-        .eq('type', 'Expense')
-        .in('event_id', eventIds)
-        .is('shared_expense_id', null)
-        .is('settlement_id', null)
-
-      const spentByEvent = new Map<string, number>()
-      for (const t of evTxns ?? []) {
-        if (!t.event_id) continue
-        spentByEvent.set(t.event_id, (spentByEvent.get(t.event_id) ?? 0) + Number(t.amount))
-      }
-
-      for (const ev of activeEvents) {
-        const budget = Number(ev.budget)
-        if (!Number.isFinite(budget) || budget <= 0) continue
-        const spent = spentByEvent.get(ev.id) ?? 0
-        const threshold = spent >= budget ? 100 : spent >= budget * 0.8 ? 80 : null
-        if (!threshold) continue
-
-        const { data: existingEvAlert, error: logErr } = await supabase
-          .from('event_budget_alert_log')
-          .select('id')
-          .eq('user_id', user.id)
-          .eq('event_id', ev.id)
-          .eq('threshold', threshold)
-          .maybeSingle()
-        if (logErr || existingEvAlert) continue
-
-        const pct = Math.round((spent / budget) * 100)
-        const eventNameHtml = escapeHtml(String(ev.name))
-        const subject = threshold === 100
-          ? `Event budget exceeded: ${ev.name}`
-          : `Event budget warning (${pct}%): ${ev.name}`
-        const of = hide ? `${pct}% of its budget` : `${formatMoney(spent, user.currency)}</strong> (${pct}% of its ${formatMoney(budget, user.currency)} budget)<strong>`
-        const body = `${HEADER}<p>Your event <strong>${eventNameHtml}</strong> ${threshold === 100 ? 'has reached' : 'is at'} <strong>${of}</strong>.</p>${FOOTER}`
-
-        try {
-          await sendEmail(user.email, subject, body)
-          await supabase.from('event_budget_alert_log').insert({
-            user_id: user.id,
-            event_id: ev.id,
-            threshold,
-          })
-          sent++
-        } catch (err) {
-          console.error(`event budget alert failed for user ${user.id}:`, err)
-          failed++
-        }
       }
     }
   }
