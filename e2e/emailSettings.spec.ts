@@ -13,7 +13,7 @@ test('the link in an email opens the email switches, and they save', async ({ pa
     if (path.endsWith('/auth/v1/user')) return reply(user)
     if (path.endsWith('/rest/v1/profiles')) {
       if (req.method() === 'PATCH') saved = { ...saved, ...req.postDataJSON() }
-      return reply({ ...profile, deleted_at: null, ...saved })
+      return reply({ ...profile, deleted_at: null, timezone: 'Asia/Dhaka', summary_week_end: null, summary_time: '21:29:00', ...saved })
     }
     return reply([])
   })
@@ -32,5 +32,16 @@ test('the link in an email opens the email switches, and they save', async ({ pa
   await yearEnd.click()
   await expect(yearEnd).toHaveAttribute('aria-pressed', 'false')
   expect(saved).toEqual({ email_hide_amounts: true, notify_year_end: false })
+
+  const day = page.getByLabel('Weekly email day')
+  const time = page.getByLabel('Time for all summaries')
+  await expect(day).toHaveValue('5')
+  await expect(time).toHaveValue('21:29')
+  await expect(page.getByText('covers the 7 days up to Friday')).toBeVisible()
+  await day.selectOption('Sunday')
+  await expect(day).toHaveValue('0')
+  await time.selectOption('8:29 AM')
+  await expect(page.getByText('covers the 7 days up to Saturday')).toBeVisible()
+  expect(saved).toMatchObject({ summary_week_end: 0, summary_time: '08:29' })
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/set-emails.png` })
 })

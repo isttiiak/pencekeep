@@ -15,6 +15,10 @@ export interface UserProfile {
   // 039; absent on databases that haven't run it
   notify_year_end?: boolean
   email_hide_amounts?: boolean
+  // 045; absent on databases that haven't run it. week_end: 0 = Sunday, null =
+  // the usual day for the timezone. time comes back as 'HH:MM:SS'
+  summary_week_end?: number | null
+  summary_time?: string
   transaction_mode: 'expenses_only' | 'both'
   // What the total balance counts besides everyday and household money (034);
   // absent on databases that haven't run it

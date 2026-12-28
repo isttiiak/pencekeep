@@ -71,6 +71,9 @@ import {
   revokeAIConsent,
   setMaskContacts as persistMaskContacts,
 } from '@/lib/aiPrivacy'
+import {
+  DEFAULT_SUMMARY_TIME, SUMMARY_TIMES, WEEKDAY_NAMES, defaultWeekEnd, formatSummaryTime, lastDayCovered,
+} from '@/lib/emailSchedule'
 import AIConsentCard from '@/components/ai/AIConsentCard'
 import { GROQ_MODELS } from '@/lib/constants'
 import './SettingsPage.css'
@@ -1182,9 +1185,9 @@ function AISectionForm() {
 // ── Notifications ────────────────────────────────────────────────────────────
 type NotifyKey = 'notify_weekly_digest' | 'notify_monthly_digest' | 'notify_year_end' | 'email_hide_amounts'
 const NOTIFY_ROWS: { key: NotifyKey; label: string; desc: string }[] = [
-  { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Mondays, and a shorter one after a quiet week. Skipped when a monthly or year-end summary is close.' },
-  { key: 'notify_monthly_digest', label: 'Monthly summary',  desc: 'On the 2nd: totals, top categories and budgets for the month before.' },
-  { key: 'notify_year_end',       label: 'Year-end summary', desc: 'On 3 January: your whole year, with December included.' },
+  { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Once a week, shorter after a quiet week. Skipped when a monthly or year-end summary is close.' },
+  { key: 'notify_monthly_digest', label: 'Monthly summary',  desc: 'Between the 2nd and 5th: totals, top categories and budgets for the month before.' },
+  { key: 'notify_year_end',       label: 'Year-end summary', desc: 'Between 2 and 5 January: your whole year, with December included.' },
   { key: 'email_hide_amounts',    label: 'Hide amounts',     desc: 'Emails show percentages and category names, but no money amounts.' },
 ]
 
@@ -1192,16 +1195,22 @@ function NotificationsSection() {
   const { profile, setProfile } = useAuthStore()
   const isDemo = useDemoStore((s) => s.isDemo)
   const addToast = useUIStore((s) => s.addToast)
-  const [saving, setSaving] = useState<NotifyKey | null>(null)
+  const [saving, setSaving] = useState<NotifyKey | 'summary_week_end' | 'summary_time' | null>(null)
   // The last two are missing on databases without migration 039
   const isOn = (key: NotifyKey) => profile?.[key] ?? key !== 'email_hide_amounts'
 
-  async function toggle(key: NotifyKey) {
+  const weekEnd = profile?.summary_week_end ?? defaultWeekEnd(profile?.timezone)
+  const time = profile?.summary_time?.slice(0, 5) ?? DEFAULT_SUMMARY_TIME
+  const times = SUMMARY_TIMES.includes(time) ? SUMMARY_TIMES : [...SUMMARY_TIMES, time].sort()
+  // Without migration 045 there is nowhere to save these
+  const canSchedule = isDemo || profile?.summary_time !== undefined
+
+  async function save(key: NonNullable<typeof saving>, value: boolean | number | string) {
     if (isDemo || !profile) return
     setSaving(key)
     const { data, error } = await supabase
       .from('profiles')
-      .update({ [key]: !isOn(key) })
+      .update({ [key]: value })
       .eq('id', profile.id)
       .select()
       .single()
@@ -1231,7 +1240,7 @@ function NotificationsSection() {
                 aria-label={row.label}
                 aria-pressed={enabled}
                 className={`ai-power-btn ${enabled ? 'ai-power-on' : 'ai-power-off'}`}
-                onClick={() => toggle(row.key)}
+                onClick={() => save(row.key, !enabled)}
                 disabled={saving === row.key || isDemo}
               >
                 <Power size={14} />
@@ -1241,6 +1250,36 @@ function NotificationsSection() {
           )
         })}
       </div>
+      {canSchedule && (
+        <div className="settingspage-email-schedule">
+          <label>
+            <span className="settingspage-email-label">Weekly email day</span>
+            <select
+              className="settingspage-pf-select"
+              value={weekEnd}
+              disabled={isDemo || saving === 'summary_week_end' || !isOn('notify_weekly_digest')}
+              onChange={(e) => save('summary_week_end', Number(e.target.value))}
+            >
+              {WEEKDAY_NAMES.map((name, day) => <option key={name} value={day}>{name}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="settingspage-email-label">Time for all summaries</span>
+            <select
+              className="settingspage-pf-select"
+              value={time}
+              disabled={isDemo || saving === 'summary_time'}
+              onChange={(e) => save('summary_time', e.target.value)}
+            >
+              {times.map((t) => <option key={t} value={t}>{formatSummaryTime(t)}</option>)}
+            </select>
+          </label>
+          <p>
+            The weekly email covers the 7 days up to {WEEKDAY_NAMES[lastDayCovered(weekEnd, time)]}. Times are
+            in {profile?.timezone ?? 'your time zone'}, which you can change in Profile. On busy days an email can come some hours late.
+          </p>
+        </div>
+      )}
     </section>
   )
 }

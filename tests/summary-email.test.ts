@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, isQuietWeek, monthBeforeFor, monthPoint, yearLinePeriod,
+  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, defaultWeekEnd, duePeriods, hasEnough, isQuietWeek, latestWeek, localTime,
+  monthBeforeFor, monthPoint, scheduleOf, yearLinePeriod, type Schedule,
   type Stats, type SummaryInput,
 } from '../supabase/functions/notifications/summary.ts'
 import { renderHtml, renderText } from '../supabase/functions/notifications/render.ts'
-import { DAILY_LIMIT, runSummaries, sendTestSummary, type SummaryDeps, type SummaryUser } from '../supabase/functions/notifications/run.ts'
+import { DAILY_LIMIT, runSummaries, sendTestSummary, waitsAfterFailure, type SummaryDeps, type SummaryUser } from '../supabase/functions/notifications/run.ts'
+import * as app from '../src/lib/emailSchedule'
 import { generateOccurrences } from '../src/lib/recurring'
 import { parseDate } from '../src/lib/utils'
 
@@ -19,27 +21,58 @@ const input = (over: Partial<SummaryInput> = {}): SummaryInput => ({
   stats: stats(), previous: stats(), budgets: [], ...over,
 })
 const text = (i: SummaryInput) => renderText(buildSummary(i), 'https://app.test')
-const kinds = (day: string) => duePeriods(day).map((d) => d.kind)
+const friday: Schedule = { weekEnd: 5, time: '21:29', night: 3 }
+const kinds = (date: string, time = '21:29', s = friday) => duePeriods(s, { date, time }).map((d) => d.kind).sort()
 
 describe('when summaries are due', () => {
-  it('weeks run Monday to Sunday, across New Year too', () => {
-    expect(duePeriods('2027-01-04').find((d) => d.kind === 'weekly')?.period).toEqual({ from: '2026-12-28', to: '2027-01-03' })
-  })
-  it('sends the year first, then the month, then the week', () => {
-    expect(kinds('2028-01-03')).toEqual(['yearly', 'monthly', 'weekly'])
-    expect(duePeriods('2028-01-03')[0].period).toEqual({ from: '2027-01-01', to: '2027-12-31' })
+  it('the week ends on the chosen day in the evening, and the day before for an earlier time', () => {
+    expect(latestWeek(friday, { date: '2027-01-08', time: '21:29' })).toEqual({ sendDate: '2027-01-08', period: { from: '2027-01-02', to: '2027-01-08' } })
+    expect(latestWeek(friday, { date: '2027-01-08', time: '21:28' }).sendDate).toBe('2027-01-01')
+    expect(latestWeek({ ...friday, time: '08:29' }, { date: '2027-01-08', time: '08:29' }).period).toEqual({ from: '2027-01-01', to: '2027-01-07' })
   })
   it('sends nothing early, and drops a week that is more than 2 days late', () => {
-    expect(kinds('2027-01-01')).toEqual([])
-    expect(kinds('2026-12-16')).toEqual(['weekly'])
-    expect(kinds('2026-12-17')).toEqual([])
-    expect(kinds('2026-12-02')).toEqual(['monthly', 'weekly'])
+    expect(kinds('2026-12-11', '21:28')).toEqual([])
+    expect(kinds('2026-12-11')).toEqual(['weekly'])
+    expect(kinds('2026-12-13')).toEqual(['weekly'])
+    expect(kinds('2026-12-13', '21:30')).toEqual([])
+  })
+  it('the month and the year come on the person\'s own night', () => {
+    expect(kinds('2028-02-03', '21:28')).toEqual([])
+    expect(kinds('2028-02-03')).toEqual(['monthly'])
+    expect(kinds('2028-01-03')).toEqual(['monthly', 'yearly'])
+    expect(duePeriods(friday, { date: '2028-01-03', time: '21:29' }).find((d) => d.kind === 'yearly')?.period).toEqual({ from: '2027-01-01', to: '2027-12-31' })
+    expect(kinds('2028-01-12')).toEqual(['yearly'])
+    expect(kinds('2028-01-03', '21:29', { ...friday, night: 5 })).toEqual([])
   })
   it('knows which weeks clash with a bigger summary', () => {
-    const near = (from: string, to: string) => biggerSummariesNear({ from, to }).map((b) => b.kind)
-    expect(near('2026-12-28', '2027-01-03')).toEqual(['monthly', 'yearly']) // Monday 4 January
-    expect(near('2026-11-23', '2026-11-29')).toEqual(['monthly'])           // Monday 30 November, month due Wednesday
-    expect(near('2026-12-14', '2026-12-20')).toEqual([])
+    const near = (date: string) => biggerSummariesNear(date, friday).map((b) => `${b.kind} ${b.period.from}`)
+    expect(near('2027-01-01')).toEqual(['yearly 2026-01-01', 'monthly 2026-12-01'])
+    expect(near('2027-02-05')).toEqual(['monthly 2027-01-01'])
+    expect(near('2027-02-06')).toEqual([])
+    expect(biggerSummariesNear('2027-01-31', { ...friday, night: 2 }).map((b) => b.period.from)).toEqual(['2027-01-01'])
+  })
+  it('reads the clock in the person\'s own time zone', () => {
+    expect(localTime('2027-01-08T15:29:00Z', 'Asia/Dhaka')).toEqual({ date: '2027-01-08', time: '21:29' })
+    expect(localTime('2027-01-08T15:44:00Z', 'Asia/Kathmandu')).toEqual({ date: '2027-01-08', time: '21:29' })
+    expect(localTime('2027-01-09T02:29:00Z', 'America/New_York')).toEqual({ date: '2027-01-08', time: '21:29' })
+    expect(localTime('2027-01-08T18:00:00Z', 'Asia/Dhaka')).toEqual({ date: '2027-01-09', time: '00:00' })
+    expect(localTime('2027-01-08T15:29:00Z', 'Not/AZone').time).toBe('15:29')
+  })
+  it('spreads people evenly over the nights, and each keeps theirs', () => {
+    const nights = Array.from({ length: 4000 }, () => scheduleOf({ id: crypto.randomUUID(), timezone: null, summary_week_end: null, summary_time: '21:29:00' }).night)
+    for (const night of [2, 3, 4, 5]) expect(nights.filter((n) => n === night).length).toBeGreaterThan(800)
+    expect(nights.every((n) => n >= 2 && n <= 5)).toBe(true)
+  })
+  it('has the same rules as the Settings page', () => {
+    for (const tz of ['Asia/Dhaka', 'America/New_York', 'Pacific/Honolulu', 'Europe/London', 'Asia/Tokyo', '', null]) {
+      expect(app.defaultWeekEnd(tz)).toBe(defaultWeekEnd(tz))
+    }
+    expect([defaultWeekEnd('Asia/Dhaka'), defaultWeekEnd('America/New_York'), defaultWeekEnd('Europe/London')]).toEqual([5, 6, 0])
+    for (const time of app.SUMMARY_TIMES) {
+      const { period } = latestWeek({ ...friday, time }, { date: '2027-01-08', time: '23:59' })
+      expect(new Date(period.to).getUTCDay()).toBe(app.lastDayCovered(5, time))
+    }
+    expect(['00:29', '12:29', '21:29'].map(app.formatSummaryTime)).toEqual(['12:29 AM', '12:29 PM', '9:29 PM'])
   })
 })
 
@@ -145,19 +178,21 @@ describe('quiet weeks', () => {
 })
 
 describe('time of month', () => {
-  it('each point comes once a month and never near the monthly summary', () => {
+  it('each point comes once a month, whatever day the week ends on', () => {
     const seen = new Map<string, number>()
-    for (let monday = '2024-01-01'; monday < '2032-01-01'; monday = addDays(monday, 7)) {
-      const week = { from: addDays(monday, -7), to: addDays(monday, -1) }
-      const point = monthPoint(week)
+    for (let to = '2024-01-01'; to < '2032-01-01'; to = addDays(to, 1)) {
+      const point = monthPoint({ from: addDays(to, -6), to })
       if (!point) continue
-      const key = `${monday.slice(0, 7)} ${point}`
+      const key = `${new Date(to).getUTCDay()} ${to.slice(0, 7)} ${point}`
       seen.set(key, (seen.get(key) ?? 0) + 1)
-      expect(biggerSummariesNear(week).filter((b) => b.kind === 'monthly')).toEqual([])
-      expect(week.to.slice(0, 7)).toBe(monday.slice(0, 7))
+      if (point === 'start') continue // this one can be too close to the monthly email
+      for (const night of [2, 3, 4, 5]) {
+        expect(biggerSummariesNear(to, { ...friday, night })).toEqual([])
+        expect(biggerSummariesNear(addDays(to, 1), { ...friday, night })).toEqual([])
+      }
     }
     expect(new Set(seen.values())).toEqual(new Set([1]))
-    expect(seen.size).toBe(8 * 12 * 3)
+    expect(seen.size).toBe(7 * 8 * 12 * 3)
   })
   it('compares with the same days at first, then with the whole month', () => {
     expect(monthBeforeFor({ from: '2026-11-30', to: '2026-12-06' }, 'start')).toEqual({ from: '2026-11-01', to: '2026-11-06' })
@@ -268,18 +303,23 @@ it('category names cannot add HTML', () => {
 })
 
 describe('sending', () => {
+  // In Dhaka, so 9:29 PM is 15:29 UTC and the weekly email comes on Fridays.
+  // The ids decide the night: 'a' the 3rd, 'b' the 4th, 'c' the 5th, 'd' the 2nd
   const user = (id: string, over: Partial<SummaryUser> = {}): SummaryUser => ({
     id, email: `${id}@example.com`, currency: 'BDT', transaction_mode: 'both', email_hide_amounts: false,
-    notify_weekly_digest: true, notify_monthly_digest: true, notify_year_end: true, ...over,
+    notify_weekly_digest: true, notify_monthly_digest: true, notify_year_end: true,
+    timezone: 'Asia/Dhaka', summary_week_end: null, summary_time: '21:29:00', ...over,
   })
-  /** Runs one day after another against the same log */
+  const weeklyOnly = { notify_monthly_digest: false, notify_year_end: false }
+  const none = stats({ entries: 0, expense_entries: 0, spend_days: 0, spent: 0, regular: 0, categories: [] })
+  /** Runs one moment after another against the same log */
   function world(users: SummaryUser[], over: Partial<SummaryDeps> = {}) {
-    const log = new Map<string, { status: string; attempts: number; day: string }>()
+    const log = new Map<string, { status: string; attempts: number; at: string }>()
     const sent: string[] = []
-    const deps = (today: string): SummaryDeps => ({
-      today, outOfTime: () => false,
+    const deps = (now: string): SummaryDeps => ({
+      now, outOfTime: () => false,
       users: async () => users,
-      finished: async () => new Set([...log].filter(([, r]) => r.status !== 'failed').map(([k]) => k)),
+      finished: async () => new Set([...log].filter(([, r]) => r.status !== 'failed' || waitsAfterFailure(r.at, now)).map(([k]) => k)),
       stats: async () => stats(),
       money: async () => ({ lent: 0, owed: 0, returns: 0, collect: 0, collect_count: 0, pay: 0, pay_count: 0 }),
       budgets: async () => [], bills: async () => [],
@@ -287,78 +327,108 @@ describe('sending', () => {
         const key = `${id}|${kind}|${start}`
         const row = log.get(key)
         if (row && (row.status !== 'failed' || row.attempts >= 3)) return 'done'
-        if ([...log.values()].filter((r) => r.day === today).length >= limit) return 'full'
-        log.set(key, { status: 'sending', attempts: (row?.attempts ?? 0) + 1, day: today })
+        if ([...log.values()].filter((r) => r.at.slice(0, 10) === now.slice(0, 10)).length >= limit) return 'full'
+        log.set(key, { status: 'sending', attempts: (row?.attempts ?? 0) + 1, at: now })
         return 'claimed'
       },
       finish: async (id, kind, start, status) => { log.get(`${id}|${kind}|${start}`)!.status = status },
-      send: async (u, summary) => { sent.push(`${today} ${u.id} ${summary.subject}`) },
+      send: async (u, summary) => { sent.push(`${now.slice(0, 16)} ${u.id} ${summary.subject}`) },
       ...over,
     })
-    return { run: (today: string) => runSummaries(deps(today)), deps, sent, log }
+    const run = (now: string) => runSummaries(deps(now))
+    /** Every run from one moment up to another, as the job does it */
+    const runAll = async (from: string, to: string) => {
+      for (let t = Date.parse(from); t <= Date.parse(to); t += 15 * 60_000) await run(new Date(t).toISOString())
+    }
+    return { run, runAll, deps, sent, log }
   }
-  const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `2027-01-${String(from + i).padStart(2, '0')}`)
 
-  it('one email at New Year, and the next weekly a week later', async () => {
-    const w = world([user('a'), user('noyear', { notify_year_end: false }), user('none', { notify_year_end: false, notify_monthly_digest: false })])
-    for (const day of days(1, 11)) { await w.run(day); await w.run(day) }
+  it('one email at New Year, on each person\'s night, then weekly again', async () => {
+    const w = world([user('a'), user('c'), user('d', { notify_year_end: false }), user('weekly', weeklyOnly)])
+    await w.runAll('2026-12-31T00:14:00Z', '2027-01-15T23:59:00Z')
     expect(w.sent).toEqual([
-      '2027-01-02 noyear Your December 2026 summary',
-      '2027-01-03 a Your 2026 summary',
-      '2027-01-04 none Your week: 28 December to 3 January',
-      '2027-01-11 a Your week: 4 to 10 January',
-      '2027-01-11 noyear Your week: 4 to 10 January',
-      '2027-01-11 none Your week: 4 to 10 January',
+      // c's year-end email is 4 days away, far enough for a weekly one
+      '2027-01-01T15:29 c Your week: 26 December to 1 January',
+      '2027-01-01T15:29 weekly Your week: 26 December to 1 January',
+      '2027-01-02T15:29 d Your December 2026 summary',
+      '2027-01-03T15:29 a Your 2026 summary',
+      '2027-01-05T15:29 c Your 2026 summary',
+      ...['a', 'c', 'd', 'weekly'].map((id) => `2027-01-08T15:29 ${id} Your week: 2 to 8 January`),
+      ...['a', 'c', 'd', 'weekly'].map((id) => `2027-01-15T15:29 ${id} Your week: 9 to 15 January`),
     ])
+  })
+  it('follows the chosen day, time and time zone', async () => {
+    const w = world([
+      user('newyork', { ...weeklyOnly, timezone: 'America/New_York' }),
+      user('kathmandu', { ...weeklyOnly, timezone: 'Asia/Kathmandu' }),
+      user('early', { ...weeklyOnly, summary_week_end: 3, summary_time: '08:29:00' }),
+    ])
+    await w.runAll('2027-01-12T18:14:00Z', '2027-01-17T23:59:00Z')
+    expect(w.sent).toEqual([
+      '2027-01-13T02:29 early Your week: 6 to 12 January',
+      '2027-01-17T02:29 newyork Your week: 10 to 16 January',
+      '2027-01-17T15:44 kathmandu Your week: 11 to 17 January',
+    ])
+  })
+  it('changing the day does not bring nearly the same week twice', async () => {
+    const someone = user('a', weeklyOnly)
+    const w = world([someone])
+    await w.runAll('2027-01-15T12:14:00Z', '2027-01-15T18:00:00Z')
+    someone.summary_week_end = 6
+    await w.runAll('2027-01-15T18:14:00Z', '2027-01-23T23:59:00Z')
+    expect(w.sent.map((s) => s.slice(0, 10))).toEqual(['2027-01-15', '2027-01-23'])
   })
   it('a test goes to one account only, and leaves the real one to come', async () => {
     const w = world([user('a'), user('b', { notify_weekly_digest: false })])
-    const day = '2026-12-26'
-    expect(await sendTestSummary(w.deps(day), 'b', 'weekly')).toEqual({ sent: true, from: '2026-12-14', to: '2026-12-20' })
-    expect(await sendTestSummary(w.deps(day), 'b', 'monthly')).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
-    expect(await sendTestSummary(w.deps(day), 'b', 'yearly')).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
-    expect(await sendTestSummary(w.deps(day), 'nobody', 'weekly')).toMatchObject({ sent: false })
+    const now = '2026-12-26T12:00:00Z'
+    expect(await sendTestSummary(w.deps(now), 'b', 'weekly')).toEqual({ sent: true, from: '2026-12-19', to: '2026-12-25' })
+    expect(await sendTestSummary(w.deps(now), 'b', 'monthly')).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
+    expect(await sendTestSummary(w.deps(now), 'b', 'yearly')).toMatchObject({ from: '2025-01-01', to: '2025-12-31' })
+    expect(await sendTestSummary(w.deps(now), 'nobody', 'weekly')).toMatchObject({ sent: false })
     expect(w.sent).toHaveLength(3)
-    expect(w.sent[0]).toBe(`${day} b Test: Your week: 14 to 20 December`)
+    expect(w.sent[0]).toContain('b Test: Your week: 19 to 25 December')
     expect(w.log.size).toBe(0)
 
     const quiet = world([user('a')], { stats: async () => stats({ expense_entries: 1, spend_days: 1 }) })
-    expect(await sendTestSummary(quiet.deps(day), 'a', 'weekly')).toMatchObject({ sent: true })
-    expect(quiet.sent).toEqual([`${day} a Test: A quiet week: 14 to 20 December`])
-    const empty = world([user('a')], { stats: async () => stats({ entries: 0, expense_entries: 0, spend_days: 0 }) })
-    expect(await sendTestSummary(empty.deps(day), 'a', 'weekly')).toMatchObject({ sent: false, reason: 'not enough entries' })
+    expect(await sendTestSummary(quiet.deps(now), 'a', 'weekly')).toMatchObject({ sent: true })
+    expect(quiet.sent[0]).toContain('a Test: A quiet week: 19 to 25 December')
+    const empty = world([user('a')], { stats: async () => none })
+    expect(await sendTestSummary(empty.deps(now), 'a', 'weekly')).toMatchObject({ sent: false, reason: 'not enough entries' })
     expect(empty.sent).toEqual([])
   })
-  it('quiet weeks come after everyone else, once, and stop when nothing is added', async () => {
+  it('quiet weeks come after everyone else, on the same day, and stop when nothing is added', async () => {
     const quiet = stats({ entries: 2, expense_entries: 2, spend_days: 1 })
-    const none = stats({ entries: 0, expense_entries: 0, spend_days: 0, spent: 0, regular: 0, categories: [] })
-    const w = world([user('quiet'), user('off', { notify_weekly_digest: false }), user('gone'), user('busy')], {
-      stats: async (id, p) => (id === 'busy' ? stats() : id === 'gone' || p.from > '2026-12-13' ? none : quiet),
+    const w = world([user('quiet', weeklyOnly), user('off', { notify_weekly_digest: false }), user('gone', weeklyOnly), user('busy', weeklyOnly)], {
+      stats: async (id, p) => (id === 'busy' ? stats() : id === 'gone' || p.from > '2026-12-11' ? none : quiet),
     })
-    for (const day of ['2026-12-14', '2026-12-15', '2026-12-21', '2026-12-28']) await w.run(day)
+    await w.runAll('2026-12-11T00:14:00Z', '2026-12-26T00:00:00Z')
     expect(w.sent).toEqual([
-      '2026-12-14 busy Your week: 7 to 13 December', '2026-12-14 quiet A quiet week: 7 to 13 December',
-      '2026-12-21 busy Your week: 14 to 20 December', '2026-12-21 quiet A quiet week: 14 to 20 December',
-      '2026-12-28 busy Your week: 21 to 27 December',
+      '2026-12-11T15:29 busy Your week: 5 to 11 December', '2026-12-11T15:29 quiet A quiet week: 5 to 11 December',
+      '2026-12-18T15:29 busy Your week: 12 to 18 December', '2026-12-18T15:29 quiet A quiet week: 12 to 18 December',
+      '2026-12-25T15:29 busy Your week: 19 to 25 December',
     ])
   })
-  it('stops at the daily limit and carries on the next day', async () => {
-    const w = world(Array.from({ length: DAILY_LIMIT + 5 }, (_, i) => user(`u${i}`)))
-    expect(await w.run('2026-11-02')).toEqual({ sent: DAILY_LIMIT, failed: 0, left_for_tomorrow: true })
-    expect(await w.run('2026-11-03')).toMatchObject({ sent: 5 })
-    expect(new Set(w.sent.map((s) => s.split(' ')[1])).size).toBe(DAILY_LIMIT + 5)
+  it('stops at the daily limit and carries on when the next day starts in UTC', async () => {
+    const w = world(Array.from({ length: DAILY_LIMIT + 5 }, (_, i) => user(`u${i}`, weeklyOnly)))
+    expect(await w.run('2027-01-15T15:29:00Z')).toEqual({ sent: DAILY_LIMIT, failed: 0, left_for_tomorrow: true })
+    await w.runAll('2027-01-15T15:44:00Z', '2027-01-17T15:29:00Z')
+    expect(w.sent).toHaveLength(DAILY_LIMIT + 5)
+    expect(new Set(w.sent.slice(DAILY_LIMIT).map((s) => s.slice(0, 16)))).toEqual(new Set(['2027-01-16T00:14']))
   })
-  it('retries a failure at most three times and goes on with the others', async () => {
+  it('tries a failure three times, hours apart, and goes on with the others', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const tries: string[] = []
-    const w = world([user('bad'), user('good')], { send: async (u) => { tries.push(u.id); if (u.id === 'bad') throw new Error('no') } })
-    for (const day of ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05']) await w.run(day)
+    const w = world([user('bad', weeklyOnly), user('good', weeklyOnly)], { send: async (u) => { tries.push(u.id); if (u.id === 'bad') throw new Error('no') } })
+    await w.run('2027-01-15T15:29:00Z')
+    await w.runAll('2027-01-15T15:44:00Z', '2027-01-16T00:00:00Z')
+    expect(tries).toEqual(['bad', 'good'])
+    await w.runAll('2027-01-16T00:14:00Z', '2027-01-20T00:00:00Z')
     expect(tries.filter((t) => t === 'bad')).toHaveLength(3)
     expect(tries.filter((t) => t === 'good')).toHaveLength(1)
   })
-  it('gives up for the day when every email fails', async () => {
+  it('gives up for now when every email fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const w = world(Array.from({ length: 20 }, (_, i) => user(`u${i}`)), { send: async () => { throw new Error('limit') } })
-    expect(await w.run('2026-11-02')).toEqual({ sent: 0, failed: 5, left_for_tomorrow: true })
+    const w = world(Array.from({ length: 20 }, (_, i) => user(`u${i}`, weeklyOnly)), { send: async () => { throw new Error('limit') } })
+    expect(await w.run('2027-01-15T15:29:00Z')).toEqual({ sent: 0, failed: 5, left_for_tomorrow: true })
   })
 })

@@ -58,60 +58,102 @@ export function previousPeriod(kind: SummaryKind, p: Period): Period {
 }
 
 // ── When each one is due ────────────────────────────────────────────────────
-export const MONTHLY_DAY = 2   // on the 1st it is still last month in the Americas
-export const YEARLY_DAY = 3    // time to add late December entries
+/** When one person's summaries go out, in their own time zone. */
+export interface Schedule {
+  weekEnd: number   // the weekday of the weekly email, 0 = Sunday
+  time: string      // 'HH:MM', for every summary
+  night: number     // day of the month for the monthly and year-end ones
+}
+export interface LocalTime { date: string; time: string }
+export interface Due { kind: SummaryKind; period: Period; sendDate: string; minutesLate: number }
 
-/** Everything that may be sent today, most important first. */
-export function duePeriods(today: string): { kind: SummaryKind; period: Period }[] {
-  const due: { kind: SummaryKind; period: Period }[] = []
-  const day = Number(today.slice(8, 10))
-  // The extra days are for what didn't fit under the daily limit, or failed
-  if (today.slice(5, 7) === '01' && day >= YEARLY_DAY && day < YEARLY_DAY + 10) {
-    due.push({ kind: 'yearly', period: yearPeriod(Number(today.slice(0, 4)) - 1) })
-  }
-  if (day >= MONTHLY_DAY && day < MONTHLY_DAY + 7) {
-    due.push({ kind: 'monthly', period: monthPeriod(addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7)) })
-  }
-  const sinceMonday = (utc(today).getUTCDay() + 6) % 7
-  if (sinceMonday <= 2) {
-    const monday = addDays(today, -sinceMonday)
-    due.push({ kind: 'weekly', period: { from: addDays(monday, -7), to: addDays(monday, -1) } })
-  }
-  return due
+// Not on the 1st, to leave time for late entries. Everyone keeps one of these
+// nights, so the monthly emails are spread over them.
+export const FIRST_NIGHT = 2
+export const NIGHTS = 4
+// How long a summary that didn't fit under the daily limit, or failed, may still go out
+const DAYS_LATE: Record<SummaryKind, number> = { weekly: 2, monthly: 6, yearly: 9 }
+
+/** The same rule as defaultWeekEnd() in src/lib/emailSchedule.ts */
+export function defaultWeekEnd(timezone: string | null | undefined): number {
+  if (!timezone || timezone === 'Asia/Dhaka') return 5
+  return timezone.startsWith('America/') || timezone === 'Pacific/Honolulu' ? 6 : 0
 }
 
-/** The last full week, month or year before a date. */
-export function lastPeriod(kind: SummaryKind, date: string): Period {
-  if (kind === 'yearly') return yearPeriod(Number(date.slice(0, 4)) - 1)
-  if (kind === 'monthly') return previousPeriod('monthly', monthPeriod(date.slice(0, 7)))
-  const monday = addDays(date, -((utc(date).getUTCDay() + 6) % 7))
-  return { from: addDays(monday, -7), to: addDays(monday, -1) }
+export function scheduleOf(user: { id: string; timezone: string | null; summary_week_end: number | null; summary_time: string }): Schedule {
+  let hash = 0
+  for (const c of user.id) hash = (hash * 31 + c.charCodeAt(0)) >>> 0
+  return {
+    weekEnd: user.summary_week_end ?? defaultWeekEnd(user.timezone),
+    time: user.summary_time.slice(0, 5),
+    night: FIRST_NIGHT + (hash % NIGHTS),
+  }
 }
 
-/** Bigger summaries due close to a week's Monday. Whoever gets one of them
- *  does not get that week's email: 3 days before, or the 2 days after. */
-export function biggerSummariesNear(week: Period): { kind: 'monthly' | 'yearly'; period: Period }[] {
-  const monday = addDays(week.to, 1)
+/** What the clock shows in a time zone. An unknown zone counts as UTC. */
+export function localTime(now: string, timezone: string | null): LocalTime {
+  const read = (timeZone: string) => new Intl.DateTimeFormat('en-GB', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date(now))
+  let parts: Intl.DateTimeFormatPart[]
+  try { parts = read(timezone || 'Asia/Dhaka') } catch { parts = read('UTC') }
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+}
+
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const minutesSince = (date: string, time: string, now: LocalTime) =>
+  Math.round((utc(now.date).getTime() - utc(date).getTime()) / 60_000) + minutes(now.time) - minutes(time)
+
+/** The newest weekly email that has come due, however long ago. From 8 PM the
+ *  day itself is in it; before that, the 7 days up to the day before. */
+export function latestWeek(s: Schedule, now: LocalTime): { period: Period; sendDate: string } {
+  let sendDate = addDays(now.date, -((utc(now.date).getUTCDay() - s.weekEnd + 7) % 7))
+  if (minutesSince(sendDate, s.time, now) < 0) sendDate = addDays(sendDate, -7)
+  const to = s.time >= '20:00' ? sendDate : addDays(sendDate, -1)
+  return { period: { from: addDays(to, -6), to }, sendDate }
+}
+
+const nightOf = (month: string, s: Schedule) => `${month}-${String(s.night).padStart(2, '0')}`
+const lastMonth = (date: string) => monthPeriod(addDays(`${date.slice(0, 7)}-01`, -1).slice(0, 7))
+
+/** Everything that may be sent to one person now. */
+export function duePeriods(s: Schedule, now: LocalTime): Due[] {
+  const all: Omit<Due, 'minutesLate'>[] = [{ kind: 'weekly', ...latestWeek(s, now) }]
+  const sendDate = nightOf(now.date.slice(0, 7), s)
+  all.push({ kind: 'monthly', period: lastMonth(now.date), sendDate })
+  if (now.date.slice(5, 7) === '01') all.push({ kind: 'yearly', period: yearPeriod(Number(now.date.slice(0, 4)) - 1), sendDate })
+  return all.map((d) => ({ ...d, minutesLate: minutesSince(d.sendDate, s.time, now) }))
+    .filter((d) => d.minutesLate >= 0 && d.minutesLate <= DAYS_LATE[d.kind] * 1440)
+}
+
+/** The last full month or year before a date. */
+export function lastPeriod(kind: 'monthly' | 'yearly', date: string): Period {
+  return kind === 'yearly' ? yearPeriod(Number(date.slice(0, 4)) - 1) : lastMonth(date)
+}
+
+/** Bigger summaries due within 2 days of a weekly one. Whoever gets one of them
+ *  does not get that week's email. */
+export function biggerSummariesNear(sendDate: string, s: Schedule): { kind: 'monthly' | 'yearly'; period: Period }[] {
   const near: { kind: 'monthly' | 'yearly'; period: Period }[] = []
-  for (let i = -3; i <= 2; i++) {
-    const date = addDays(monday, i)
-    const day = Number(date.slice(8, 10))
-    const january = date.slice(5, 7) === '01'
-    if (january && day === YEARLY_DAY) near.push({ kind: 'yearly', period: yearPeriod(Number(date.slice(0, 4)) - 1) })
-    if (day === MONTHLY_DAY) near.push({ kind: 'monthly', period: monthPeriod(addDays(`${date.slice(0, 7)}-01`, -1).slice(0, 7)) })
+  for (let i = -2; i <= 2; i++) {
+    const date = addDays(sendDate, i)
+    if (Number(date.slice(8, 10)) !== s.night) continue
+    if (date.slice(5, 7) === '01') near.push({ kind: 'yearly', period: lastPeriod('yearly', date) })
+    near.push({ kind: 'monthly', period: lastPeriod('monthly', date) })
   }
   return near
 }
 
-/** Where a weekly email falls in the month. Each point fits exactly one Monday
- *  a month, and none of them clashes with the monthly summary on the 2nd. */
+/** Where a week falls in the month. Each point fits exactly one week a month,
+ *  whatever day the week ends on. Only 'start' can be skipped, when it is close
+ *  to the monthly summary. */
 export function monthPoint(week: Period): 'start' | 'middle' | 'end' | null {
-  const monday = addDays(week.to, 1)
-  const day = Number(monday.slice(8, 10))
-  const left = Number(monthPeriod(monday.slice(0, 7)).to.slice(8, 10)) - day
-  if (day >= 6 && day <= 12) return 'start'
-  if (day >= 13 && day <= 19) return 'middle'
-  return left >= 1 && left <= 7 ? 'end' : null
+  const day = Number(week.to.slice(8, 10))
+  const left = Number(monthPeriod(week.to.slice(0, 7)).to.slice(8, 10)) - day
+  if (day >= 5 && day <= 11) return 'start'
+  if (day >= 12 && day <= 18) return 'middle'
+  return left >= 2 && left <= 8 ? 'end' : null
 }
 
 /** What the month so far is compared with: the same days, or the whole month before. */

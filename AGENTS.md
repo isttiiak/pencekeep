@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–044; the next free number is 045
+├── migrations/          ← 001–045; the next free number is 046
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -187,6 +187,8 @@ notify_monthly_digest  boolean NOT NULL DEFAULT true   -- added in 004_currency_
 transaction_mode       text NOT NULL DEFAULT 'both'    -- 'expenses_only' | 'both' — added in 010_add_transaction_mode.sql (applied live)
 notify_year_end        boolean NOT NULL DEFAULT true   -- 039
 email_hide_amounts     boolean NOT NULL DEFAULT false  -- 039; applies to every email with amounts
+summary_week_end       smallint                        -- 045; weekday of the weekly email, 0 = Sunday, NULL = usual for the timezone
+summary_time           time NOT NULL DEFAULT '21:29'   -- 045; for every summary email, in the user's timezone
 onboarded_at           timestamptz                     -- 016; set by the complete_onboarding() RPC
 balance_include_ledger       boolean NOT NULL DEFAULT true    -- 034; what the total balance counts
 balance_include_investments  boolean NOT NULL DEFAULT false   -- 034
@@ -354,6 +356,8 @@ One row per user, `kind` (weekly/monthly/yearly) and `period_start`, so a summar
 Function, through `claim_summary_email()`, which also holds the limit of 70 a day. Never grant that function or the
 `email_summary_*` ones to `authenticated`: they take a user id. Weekly needs 5 expenses on 3 days, otherwise a short "quiet week" email goes out last,
 unless this week and the one before have no entries. Both are skipped near a bigger summary; the year-end email replaces December's monthly one.
+The job runs every 15 minutes (045). Weekly goes out on the user's day; monthly and year-end on one fixed night per user, from
+the 2nd to the 5th (`scheduleOf()` in `summary.ts`). `src/lib/emailSchedule.ts` repeats two of those rules for Settings.
 
 #### `events` (020, constraints tightened in 027)
 ```sql

@@ -5,12 +5,12 @@
 // pg_cron sends the CRON_SECRET as its bearer token, not a Supabase JWT, so
 // with verification on the gateway rejects every scheduled call (401) before
 // this code runs. The function checks CRON_SECRET itself (see the handler).
-// A daily pg_cron job calls it with ?type=summaries (039, which must be applied
-// before this version is deployed). Budget warnings are in the app, not in
+// A pg_cron job calls it with ?type=summaries every 15 minutes (045, which must
+// be applied before this version is deployed). Budget warnings are in the app, not in
 // emails, and 044 stops their old job. What is due today is
 // worked out in summary.ts, and who gets it in run.ts. To email one account its
 // latest summary now, marked as a test, run this in the SQL editor. It accepts
-// weekly, monthly or yearly; &date=YYYY-MM-DD picks an earlier one:
+// weekly, monthly or yearly; &date=YYYY-MM-DD picks an earlier one (noon UTC that day):
 //   select private.send_notification_job('test&kind=weekly&user=<profile id>');
 // The answer is in net._http_response. Runs on Deno, so it
 // can't import from src/; budget and bill rules are repeated here and a test
@@ -24,7 +24,7 @@
 //   APP_URL — where links in emails go. Self-hosters: set it to your own address
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { renderHtml, renderText } from './render.ts'
-import { runSummaries, sendTestSummary, type SummaryDeps, type SummaryUser } from './run.ts'
+import { runSummaries, sendTestSummary, waitsAfterFailure, type SummaryDeps, type SummaryUser } from './run.ts'
 import type { Bill, Budget, SummaryKind } from './summary.ts'
 
 // Provided by Supabase's runtime
@@ -36,10 +36,6 @@ const RESEND_API_KEY        = Deno.env.get('RESEND_API_KEY') ?? ''
 const RESEND_FROM_EMAIL     = Deno.env.get('RESEND_FROM_EMAIL') ?? 'Pencekeep <notifications@resend.dev>'
 const CRON_SECRET           = Deno.env.get('CRON_SECRET') ?? ''
 const APP_URL               = (Deno.env.get('APP_URL') || 'https://pencekeep.bustandeen.com').replace(/\/+$/, '')
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10)
-}
 
 function sanitizeSubject(s: string): string {
   return s.replace(/[\r\n]+/g, ' ').trim()
@@ -93,7 +89,7 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-function summaryDeps(supabase: SupabaseClient, today = todayISO()): SummaryDeps {
+function summaryDeps(supabase: SupabaseClient, now = new Date().toISOString()): SummaryDeps {
   const started = Date.now()
   const rpc = async (name: string, args: Record<string, unknown>) => {
     const { data, error } = await supabase.rpc(name, args)
@@ -101,18 +97,18 @@ function summaryDeps(supabase: SupabaseClient, today = todayISO()): SummaryDeps 
     return data
   }
   return {
-    today,
-    // The function is stopped after 150 seconds; the rest goes out tomorrow
+    now,
+    // The function is stopped after 150 seconds; the rest goes out in a later run
     outOfTime: () => Date.now() - started > 100_000,
     users: () => allRows<SummaryUser>((from, to) => supabase
       .from('profiles')
-      .select('id, email, currency, transaction_mode, email_hide_amounts, notify_weekly_digest, notify_monthly_digest, notify_year_end')
+      .select('id, email, currency, transaction_mode, email_hide_amounts, notify_weekly_digest, notify_monthly_digest, notify_year_end, timezone, summary_week_end, summary_time')
       .is('deleted_at', null).order('id').range(from, to)),
     finished: async (since) => {
-      const rows = await allRows<{ user_id: string; kind: string; period_start: string }>((from, to) => supabase
-        .from('summary_email_log').select('user_id, kind, period_start')
-        .gte('period_start', since).neq('status', 'failed').order('id').range(from, to))
-      return new Set(rows.map((r) => `${r.user_id}|${r.kind}|${r.period_start}`))
+      const rows = await allRows<{ user_id: string; kind: string; period_start: string; status: string; claimed_at: string }>((from, to) => supabase
+        .from('summary_email_log').select('user_id, kind, period_start, status, claimed_at')
+        .gte('period_start', since).order('id').range(from, to))
+      return new Set(rows.filter((r) => r.status !== 'failed' || waitsAfterFailure(r.claimed_at, now)).map((r) => `${r.user_id}|${r.kind}|${r.period_start}`))
     },
     stats: (id, p) => rpc('email_summary_stats', { p_user_id: id, p_from: p.from, p_to: p.to }),
     money: (id, p) => rpc('email_summary_money', { p_user_id: id, p_from: p.from, p_to: p.to }),
@@ -151,12 +147,12 @@ const sendSummaries = (supabase: SupabaseClient) => runSummaries(summaryDeps(sup
 async function testSummary(params: URLSearchParams): Promise<Response> {
   const user = params.get('user') ?? ''
   const kind = params.get('kind') ?? ''
-  const date = params.get('date') ?? todayISO()
+  const date = params.get('date')
   if (!/^[0-9a-f-]{36}$/i.test(user) || !['weekly', 'monthly', 'yearly'].includes(kind)
-    || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    || (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))))) {
     return Response.json({ error: 'test needs user (a profile id) and kind (weekly, monthly or yearly)' }, { status: 400 })
   }
-  const work = sendTestSummary(summaryDeps(createClient(SUPABASE_URL, SERVICE_ROLE_KEY), date), user, kind as SummaryKind)
+  const work = sendTestSummary(summaryDeps(createClient(SUPABASE_URL, SERVICE_ROLE_KEY), date ? `${date}T12:00:00.000Z` : undefined), user, kind as SummaryKind)
     .catch((err) => {
       console.error('test summary failed:', err)
       return { sent: false, reason: 'failed, see the function logs' }

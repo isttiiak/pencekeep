@@ -1,13 +1,23 @@
 // Decides who gets which summary today and sends it. The database and email
 // calls come in through SummaryDeps, so tests/summary-email.test.ts can run it.
 import {
-  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, isQuietWeek, lastPeriod, monthBeforeFor,
-  monthPeriod, monthPoint, previousPeriod, yearLinePeriod,
+  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, isQuietWeek, lastPeriod, latestWeek, localTime,
+  monthBeforeFor, monthPeriod, monthPoint, previousPeriod, scheduleOf, yearLinePeriod,
   type Bill, type Budget, type MoneyStats, type Period, type Profile, type Stats, type Summary, type SummaryInput, type SummaryKind,
 } from './summary.ts'
 
 export const DAILY_LIMIT = 70          // leaves room for sign-up and password emails (100 a day in all)
 const STOP_AFTER_FAILURES = 5          // in a row: the email service is down or its limit is reached
+// The job runs every 15 minutes. Emails are looked at for an hour after their
+// time, then only in the first run after 00:00, 06:00, 12:00 and 18:00 UTC.
+// Midnight UTC matters: the email service's daily limit starts again then.
+const FIRST_TRY_MINUTES = 60
+const isCatchUp = (now: string) => Number(now.slice(11, 13)) % 6 === 0 && Number(now.slice(14, 16)) < 15
+
+/** Three tries an hour apart could all fall in one outage, or before the email
+ *  service's daily limit starts again. */
+const RETRY_HOURS = 10
+export const waitsAfterFailure = (failedAt: string, now: string) => Date.parse(now) - Date.parse(failedAt) < RETRY_HOURS * 3_600_000
 
 export interface SummaryUser extends Profile {
   id: string
@@ -15,11 +25,15 @@ export interface SummaryUser extends Profile {
   notify_weekly_digest: boolean
   notify_monthly_digest: boolean
   notify_year_end: boolean
+  timezone: string | null
+  summary_week_end: number | null
+  summary_time: string
 }
 export interface SummaryDeps {
-  today: string
+  /** The moment of this run, as an ISO string in UTC */
+  now: string
   users(): Promise<SummaryUser[]>
-  /** `${user}|${kind}|${period start}` of everything that needs no more work */
+  /** `${user}|${kind}|${period start}` of everything sent, or that failed too recently to try again */
   finished(since: string): Promise<Set<string>>
   stats(userId: string, period: Period): Promise<Stats>
   money(userId: string, period: Period): Promise<MoneyStats>
@@ -30,6 +44,8 @@ export interface SummaryDeps {
   send(user: SummaryUser, summary: Summary, key: string): Promise<void>
   outOfTime(): boolean
 }
+
+const SAME_WEEK_DAYS = 3
 
 const wants = (u: SummaryUser, kind: SummaryKind) =>
   kind === 'weekly' ? u.notify_weekly_digest : kind === 'monthly' ? u.notify_monthly_digest : u.notify_year_end
@@ -54,11 +70,22 @@ const quietWeek = async (deps: SummaryDeps, user: SummaryUser, week: Period) =>
 export async function runSummaries(allDeps: SummaryDeps) {
   const deps = withStatsKept(allDeps)
   const result = { sent: 0, failed: 0, left_for_tomorrow: false }
-  const due = duePeriods(deps.today)
+  const catchUp = isCatchUp(deps.now)
+  const due = (await deps.users()).flatMap((user) => {
+    const schedule = scheduleOf(user)
+    return duePeriods(schedule, localTime(deps.now, user.timezone))
+      .filter((d) => wants(user, d.kind) && (catchUp || d.minutesLate < FIRST_TRY_MINUTES))
+      .map((d) => ({ ...d, user, schedule }))
+  })
   if (due.length === 0) return result
 
-  const users = await deps.users()
-  const finished = await deps.finished(due.reduce((min, d) => (d.period.from < min ? d.period.from : min), deps.today))
+  const earliest = due.reduce((min, d) => (d.period.from < min ? d.period.from : min), deps.now.slice(0, 10))
+  const finished = await deps.finished(addDays(earliest, -SAME_WEEK_DAYS))
+  /** Someone who changes their day must not get nearly the same week twice */
+  const hadWeek = (userId: string, from: string) => {
+    for (let i = -SAME_WEEK_DAYS; i <= SAME_WEEK_DAYS; i++) if (finished.has(`${userId}|weekly|${addDays(from, i)}`)) return true
+    return false
+  }
   let failuresInARow = 0
 
   const gets = async (user: SummaryUser, kind: SummaryKind, period: Period): Promise<boolean> => {
@@ -71,19 +98,22 @@ export async function runSummaries(allDeps: SummaryDeps) {
     return hasEnough(kind, await deps.stats(user.id, period), user)
   }
 
-  // Short emails for quiet weeks go last, so they never use up a full one's place
-  const rounds = [...due.map((d) => ({ ...d, quiet: false })), ...due.filter((d) => d.kind === 'weekly').map((d) => ({ ...d, quiet: true }))]
-  for (const { kind, period, quiet } of rounds) {
-    for (const user of users) {
-      if (finished.has(`${user.id}|${kind}|${period.from}`)) continue
+  // Most important first. Short emails for quiet weeks go last, so they don't
+  // take a full one's place
+  const rounds = [
+    { round: 'yearly', quiet: false }, { round: 'monthly', quiet: false }, { round: 'weekly', quiet: false }, { round: 'weekly', quiet: true },
+  ]
+  for (const { round, quiet } of rounds) {
+    for (const { kind, period, sendDate, user, schedule } of due.filter((d) => d.kind === round)) {
+      if (kind === 'weekly' ? hadWeek(user.id, period.from) : finished.has(`${user.id}|${kind}|${period.from}`)) continue
       if (deps.outOfTime() || failuresInARow >= STOP_AFTER_FAILURES) return { ...result, left_for_tomorrow: true }
       // One user's bad data or address must not stop everyone else
       let claimed = false
       try {
-        if (quiet ? !wants(user, kind) || !(await quietWeek(deps, user, period)) : !(await gets(user, kind, period))) continue
+        if (!(await (quiet ? quietWeek(deps, user, period) : gets(user, kind, period)))) continue
         if (kind === 'weekly') {
           let clash = false
-          for (const b of biggerSummariesNear(period)) clash ||= await gets(user, b.kind, b.period)
+          for (const b of biggerSummariesNear(sendDate, schedule)) clash ||= await gets(user, b.kind, b.period)
           if (clash) continue
         }
         const summary = buildSummary(await load(deps, user, kind, period, quiet))
@@ -115,7 +145,8 @@ export async function runSummaries(allDeps: SummaryDeps) {
 export async function sendTestSummary(deps: SummaryDeps, userId: string, kind: SummaryKind) {
   const user = (await deps.users()).find((u) => u.id === userId)
   if (!user) return { sent: false, reason: 'no such account' }
-  const period = lastPeriod(kind, deps.today)
+  const now = localTime(deps.now, user.timezone)
+  const period = kind === 'weekly' ? latestWeek(scheduleOf(user), now).period : lastPeriod(kind, now.date)
   const quiet = kind === 'weekly' && await quietWeek(deps, user, period)
   if (!quiet && !hasEnough(kind, await deps.stats(user.id, period), user)) return { sent: false, reason: 'not enough entries', ...period }
   const summary = buildSummary(await load(deps, user, kind, period, quiet))
