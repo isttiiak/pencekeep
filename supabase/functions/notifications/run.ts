@@ -1,7 +1,8 @@
 // Decides who gets which summary today and sends it. The database and email
 // calls come in through SummaryDeps, so tests/summary-email.test.ts can run it.
 import {
-  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, lastPeriod, monthPeriod, previousPeriod,
+  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, isQuietWeek, lastPeriod, monthBeforeFor,
+  monthPeriod, monthPoint, previousPeriod, yearLinePeriod,
   type Bill, type Budget, type MoneyStats, type Period, type Profile, type Stats, type Summary, type SummaryInput, type SummaryKind,
 } from './summary.ts'
 
@@ -33,7 +34,25 @@ export interface SummaryDeps {
 const wants = (u: SummaryUser, kind: SummaryKind) =>
   kind === 'weekly' ? u.notify_weekly_digest : kind === 'monthly' ? u.notify_monthly_digest : u.notify_year_end
 
-export async function runSummaries(deps: SummaryDeps) {
+/** Several steps need the same totals, so each is read once per run. */
+function withStatsKept(deps: SummaryDeps): SummaryDeps {
+  const kept = new Map<string, Stats>()
+  return {
+    ...deps,
+    stats: async (id, p) => {
+      const key = `${id}|${p.from}|${p.to}`
+      const stats = kept.get(key) ?? await deps.stats(id, p)
+      kept.set(key, stats)
+      return stats
+    },
+  }
+}
+
+const quietWeek = async (deps: SummaryDeps, user: SummaryUser, week: Period) =>
+  isQuietWeek(await deps.stats(user.id, week), await deps.stats(user.id, previousPeriod('weekly', week)), user)
+
+export async function runSummaries(allDeps: SummaryDeps) {
+  const deps = withStatsKept(allDeps)
   const result = { sent: 0, failed: 0, left_for_tomorrow: false }
   const due = duePeriods(deps.today)
   if (due.length === 0) return result
@@ -52,20 +71,22 @@ export async function runSummaries(deps: SummaryDeps) {
     return hasEnough(kind, await deps.stats(user.id, period), user)
   }
 
-  for (const { kind, period } of due) {
+  // Short emails for quiet weeks go last, so they never use up a full one's place
+  const rounds = [...due.map((d) => ({ ...d, quiet: false })), ...due.filter((d) => d.kind === 'weekly').map((d) => ({ ...d, quiet: true }))]
+  for (const { kind, period, quiet } of rounds) {
     for (const user of users) {
       if (finished.has(`${user.id}|${kind}|${period.from}`)) continue
       if (deps.outOfTime() || failuresInARow >= STOP_AFTER_FAILURES) return { ...result, left_for_tomorrow: true }
       // One user's bad data or address must not stop everyone else
       let claimed = false
       try {
-        if (!(await gets(user, kind, period))) continue
+        if (quiet ? !wants(user, kind) || !(await quietWeek(deps, user, period)) : !(await gets(user, kind, period))) continue
         if (kind === 'weekly') {
           let clash = false
           for (const b of biggerSummariesNear(period)) clash ||= await gets(user, b.kind, b.period)
           if (clash) continue
         }
-        const summary = buildSummary(await load(deps, user, kind, period))
+        const summary = buildSummary(await load(deps, user, kind, period, quiet))
         const claim = await deps.claim(user.id, kind, period.from, DAILY_LIMIT)
         if (claim === 'full') return { ...result, left_for_tomorrow: true }
         if (claim === 'done') continue
@@ -95,19 +116,30 @@ export async function sendTestSummary(deps: SummaryDeps, userId: string, kind: S
   const user = (await deps.users()).find((u) => u.id === userId)
   if (!user) return { sent: false, reason: 'no such account' }
   const period = lastPeriod(kind, deps.today)
-  if (!hasEnough(kind, await deps.stats(user.id, period), user)) return { sent: false, reason: 'not enough entries', ...period }
-  const summary = buildSummary(await load(deps, user, kind, period))
+  const quiet = kind === 'weekly' && await quietWeek(deps, user, period)
+  if (!quiet && !hasEnough(kind, await deps.stats(user.id, period), user)) return { sent: false, reason: 'not enough entries', ...period }
+  const summary = buildSummary(await load(deps, user, kind, period, quiet))
   await deps.send(user, { ...summary, subject: `Test: ${summary.subject}` }, `test-${crypto.randomUUID()}`)
   return { sent: true, ...period }
 }
 
-async function load(deps: SummaryDeps, user: SummaryUser, kind: SummaryKind, period: Period): Promise<SummaryInput> {
+async function load(deps: SummaryDeps, user: SummaryUser, kind: SummaryKind, period: Period, quiet: boolean): Promise<SummaryInput> {
   const month = monthPeriod(period.to.slice(0, 7))
   const monthBefore = previousPeriod('monthly', month)
   const [stats, previous, budgets] = await Promise.all([
-    deps.stats(user.id, period), deps.stats(user.id, previousPeriod(kind, period)), deps.budgets(user.id),
+    deps.stats(user.id, period), deps.stats(user.id, previousPeriod(kind, period)), quiet ? [] : deps.budgets(user.id),
   ])
-  const input: SummaryInput = { kind, period, profile: user, stats, previous, budgets: [] }
+  const input: SummaryInput = { kind, period, profile: user, stats, previous, budgets: [], quiet }
+  const point = kind === 'weekly' ? monthPoint(period) : null
+  if (point) {
+    const [now, then] = await Promise.all([
+      deps.stats(user.id, { from: month.from, to: period.to }), deps.stats(user.id, monthBeforeFor(period, point)),
+    ])
+    input.monthSoFar = { now, then }
+  }
+  const yearSpan = kind === 'monthly' ? yearLinePeriod(period) : null
+  if (yearSpan) input.year = await deps.stats(user.id, yearSpan)
+  if (quiet) return input
   if (budgets.length > 0 || kind === 'yearly') {
     const [now, before] = await Promise.all([
       kind === 'monthly' ? stats : deps.stats(user.id, { from: month.from, to: period.to }),

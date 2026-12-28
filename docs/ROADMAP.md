@@ -96,7 +96,7 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
 ### 2.9: summary emails
 
 - [x] **3.15 Weekly, monthly and year-end emails.** Comparisons, top categories, budgets and what is due, worked out without
-      AI. Quiet weeks get none, nobody gets two summaries close together, and amounts can be hidden. Needs migration `039`
+      AI. Quiet weeks get a short one (since 2026-12-28), nobody gets two summaries close together, and amounts can be hidden. Needs migration `039`
       and the updated `notifications` function.
 
 ### 2.10: receipt photos

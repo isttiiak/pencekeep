@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough,
+  addDays, biggerSummariesNear, billDates, budgetUse, buildSummary, duePeriods, hasEnough, isQuietWeek, monthBeforeFor, monthPoint, yearLinePeriod,
   type Stats, type SummaryInput,
 } from '../supabase/functions/notifications/summary.ts'
 import { renderHtml, renderText } from '../supabase/functions/notifications/render.ts'
@@ -95,6 +95,112 @@ describe('comparisons', () => {
     expect(text(input({ stats: stats({ largest: { category: 'Shopping', amount: 700 } }) }))).toContain('One purchase in Shopping (৳700) was 70% of the month\'s spending. Without it, the average is ৳10 a day.')
     const week = stats({ spent: 1500, largest: { category: 'Shopping', amount: 700 } })
     expect(text(input({ kind: 'weekly', period: { from: '2026-11-02', to: '2026-11-08' }, stats: week }))).toContain('was 70% of the week\'s everyday spending.')
+  })
+})
+
+describe('weekly comparison', () => {
+  const week = (over: Partial<SummaryInput> = {}) => text(input({ kind: 'weekly', period: { from: '2026-12-14', to: '2026-12-20' }, ...over }))
+  it('shows the week before, or says why it cannot', () => {
+    expect(week({ previous: stats({ spent: 800, regular: 800 }) })).toMatch(/The week before: ৳800[^]*That is 25% more than the week before\./)
+    expect(week({ stats: stats({ first_entry: '2026-12-11' }) })).toContain('No comparison with the week before yet: your first entry is from 11 December.')
+    expect(week({ previous: stats({ spent: 0, regular: 0 }) })).toContain('There was no everyday spending the week before to compare with.')
+  })
+})
+
+describe('quiet weeks', () => {
+  const none = stats({ entries: 0, expense_entries: 0, spend_days: 0, spent: 0, regular: 0, categories: [], top_day: null, largest: null })
+  const few = stats({ entries: 3, expense_entries: 3, spend_days: 2, spent: 450, regular: 450 })
+  const quiet = (over: Partial<SummaryInput> = {}) => buildSummary(input({
+    kind: 'weekly', quiet: true, period: { from: '2026-12-21', to: '2026-12-27' }, stats: few,
+    previous: stats({ expense_entries: 8, spent: 2100, regular: 2100 }), ...over,
+  }))
+  const out = (s: ReturnType<typeof quiet>) => renderText(s, 'https://app.test')
+  it('are for people who added something in the last two weeks', () => {
+    const both = { transaction_mode: 'both' }
+    expect(isQuietWeek(few, none, both)).toBe(true)
+    expect(isQuietWeek(none, few, both)).toBe(true)
+    expect(isQuietWeek(none, none, both)).toBe(false)
+    expect(isQuietWeek(stats(), none, both)).toBe(false)
+    expect(isQuietWeek({ ...none, entries: 2 }, none, { transaction_mode: 'expenses_only' })).toBe(false)
+  })
+  it('say what was added, and the week before, without praise', () => {
+    const s = quiet()
+    expect(s.subject).toBe('A quiet week: 21 to 27 December')
+    expect(out(s)).toMatch(/This week: 3 expenses, ৳450[^]*The week before: 8 expenses, ৳2,100[^]*5 days with no personal expenses recorded\./)
+    expect(out(s)).not.toMatch(/less|saved|Where it went/)
+    expect(out(quiet({ stats: none }))).toMatch(/This week: No expenses[^]*7 days with no personal/)
+  })
+  it('do not compare for someone who just started, or count days before that', () => {
+    const text = out(quiet({ stats: { ...few, first_entry: '2026-12-25' } }))
+    expect(text).toContain('1 day with no personal')
+    expect(text).toContain('your first entry is from 25 December')
+    expect(text).not.toContain('The week before:')
+  })
+  it('hide amounts when asked', () => {
+    const text = out(quiet({ profile: { currency: 'BDT', transaction_mode: 'both', email_hide_amounts: true }, monthSoFar: { now: few, then: stats() } }))
+    expect(text).toContain('This week: 3 expenses on 2 days')
+    expect(text).toContain('December ends on Thursday 31. Spending so far is 45% of November\'s total.')
+    expect(text).not.toMatch(/৳|450|2,100/)
+  })
+})
+
+describe('time of month', () => {
+  it('each point comes once a month and never near the monthly summary', () => {
+    const seen = new Map<string, number>()
+    for (let monday = '2024-01-01'; monday < '2032-01-01'; monday = addDays(monday, 7)) {
+      const week = { from: addDays(monday, -7), to: addDays(monday, -1) }
+      const point = monthPoint(week)
+      if (!point) continue
+      const key = `${monday.slice(0, 7)} ${point}`
+      seen.set(key, (seen.get(key) ?? 0) + 1)
+      expect(biggerSummariesNear(week).filter((b) => b.kind === 'monthly')).toEqual([])
+      expect(week.to.slice(0, 7)).toBe(monday.slice(0, 7))
+    }
+    expect(new Set(seen.values())).toEqual(new Set([1]))
+    expect(seen.size).toBe(8 * 12 * 3)
+  })
+  it('compares with the same days at first, then with the whole month', () => {
+    expect(monthBeforeFor({ from: '2026-11-30', to: '2026-12-06' }, 'start')).toEqual({ from: '2026-11-01', to: '2026-11-06' })
+    expect(monthBeforeFor({ from: '2026-12-21', to: '2026-12-27' }, 'end')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+  })
+  const line = (from: string, to: string, over: Partial<SummaryInput> = {}) =>
+    text(input({ kind: 'weekly', period: { from, to }, monthSoFar: { now: stats({ spent: 480, regular: 480 }), then: stats() }, ...over }))
+  it('says one thing at each point', () => {
+    expect(line('2026-11-30', '2026-12-06')).toContain('Spending so far is ৳480, against ৳1,000 in the same days of November.')
+    expect(line('2026-12-07', '2026-12-13')).toContain('About halfway through December. Spending so far is 48% of November\'s total.')
+    expect(line('2026-12-21', '2026-12-27')).toContain('December ends on Thursday 31. Spending so far is ৳480, against ৳1,000 in all of November.')
+    expect(line('2026-12-14', '2026-12-20')).not.toContain('so far')
+  })
+  it('needs a full month before', () => {
+    expect(line('2026-12-21', '2026-12-27', { stats: stats({ first_entry: '2026-11-20' }) })).not.toContain('December so far')
+  })
+})
+
+describe('time of year', () => {
+  const months = [{ month: '2026-03', spent: 900 }, { month: '2026-04', spent: 300 }, { month: '2026-05', spent: 600 }]
+  const line = (from: string, to: string, over: Partial<SummaryInput> = {}) =>
+    text(input({ period: { from, to }, year: stats({ spent: 1800, regular: 1800, months }), ...over }))
+  it('reads the right dates', () => {
+    expect(yearLinePeriod({ from: '2027-01-01', to: '2027-01-31' })).toEqual({ from: '2026-01-01', to: '2026-12-31' })
+    expect(yearLinePeriod({ from: '2026-06-01', to: '2026-06-30' })).toEqual({ from: '2026-01-01', to: '2026-06-30' })
+    expect(yearLinePeriod({ from: '2026-02-01', to: '2026-02-28' })).toBeNull()
+  })
+  it('January looks back at an average month', () => {
+    expect(line('2027-01-01', '2027-01-31')).toContain('You spent ৳1,000, against an average of ৳150 a month in 2026.')
+    // The half month at the start is left out: 900 over April to December
+    expect(line('2027-01-01', '2027-01-31', { stats: stats({ first_entry: '2026-03-20' }) })).toContain('average of ৳100 a month')
+    expect(line('2027-01-01', '2027-01-31', { stats: stats({ first_entry: '2026-11-01' }) })).not.toContain('The first month of')
+    expect(line('2027-01-01', '2027-01-31', { stats: stats({ first_entry: '2027-01-02' }) })).not.toContain('The first month of')
+  })
+  it('June and November give the year so far', () => {
+    expect(line('2026-06-01', '2026-06-30')).toMatch(/Halfway through 2026\nYou have spent ৳1,800 so far\. The highest month was March \(৳900\)\./)
+    expect(line('2026-11-01', '2026-11-30', { stats: stats({ first_entry: '2026-03-02' }) })).toMatch(/One month left in 2026\nYou have spent ৳1,800 since your first entry in March\./)
+  })
+  it('hides amounts', () => {
+    const profile = { currency: 'BDT', transaction_mode: 'both', email_hide_amounts: true }
+    expect(line('2026-06-01', '2026-06-30', { profile })).toContain('Halfway through 2026\nThe highest month was March.')
+    expect(line('2027-01-01', '2027-01-31', { profile })).toContain('much more than in an average month of 2026')
+    expect(line('2027-01-01', '2027-01-31', { profile })).not.toMatch(/৳|1,000/)
   })
 })
 
@@ -217,8 +323,24 @@ describe('sending', () => {
     expect(w.log.size).toBe(0)
 
     const quiet = world([user('a')], { stats: async () => stats({ expense_entries: 1, spend_days: 1 }) })
-    expect(await sendTestSummary(quiet.deps(day), 'a', 'weekly')).toMatchObject({ sent: false, reason: 'not enough entries' })
-    expect(quiet.sent).toEqual([])
+    expect(await sendTestSummary(quiet.deps(day), 'a', 'weekly')).toMatchObject({ sent: true })
+    expect(quiet.sent).toEqual([`${day} a Test: A quiet week: 14 to 20 December`])
+    const empty = world([user('a')], { stats: async () => stats({ entries: 0, expense_entries: 0, spend_days: 0 }) })
+    expect(await sendTestSummary(empty.deps(day), 'a', 'weekly')).toMatchObject({ sent: false, reason: 'not enough entries' })
+    expect(empty.sent).toEqual([])
+  })
+  it('quiet weeks come after everyone else, once, and stop when nothing is added', async () => {
+    const quiet = stats({ entries: 2, expense_entries: 2, spend_days: 1 })
+    const none = stats({ entries: 0, expense_entries: 0, spend_days: 0, spent: 0, regular: 0, categories: [] })
+    const w = world([user('quiet'), user('off', { notify_weekly_digest: false }), user('gone'), user('busy')], {
+      stats: async (id, p) => (id === 'busy' ? stats() : id === 'gone' || p.from > '2026-12-13' ? none : quiet),
+    })
+    for (const day of ['2026-12-14', '2026-12-15', '2026-12-21', '2026-12-28']) await w.run(day)
+    expect(w.sent).toEqual([
+      '2026-12-14 busy Your week: 7 to 13 December', '2026-12-14 quiet A quiet week: 7 to 13 December',
+      '2026-12-21 busy Your week: 14 to 20 December', '2026-12-21 quiet A quiet week: 14 to 20 December',
+      '2026-12-28 busy Your week: 21 to 27 December',
+    ])
   })
   it('stops at the daily limit and carries on the next day', async () => {
     const w = world(Array.from({ length: DAILY_LIMIT + 5 }, (_, i) => user(`u${i}`)))

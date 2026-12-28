@@ -103,6 +103,31 @@ export function biggerSummariesNear(week: Period): { kind: 'monthly' | 'yearly';
   return near
 }
 
+/** Where a weekly email falls in the month. Each point fits exactly one Monday
+ *  a month, and none of them clashes with the monthly summary on the 2nd. */
+export function monthPoint(week: Period): 'start' | 'middle' | 'end' | null {
+  const monday = addDays(week.to, 1)
+  const day = Number(monday.slice(8, 10))
+  const left = Number(monthPeriod(monday.slice(0, 7)).to.slice(8, 10)) - day
+  if (day >= 6 && day <= 12) return 'start'
+  if (day >= 13 && day <= 19) return 'middle'
+  return left >= 1 && left <= 7 ? 'end' : null
+}
+
+/** What the month so far is compared with: the same days, or the whole month before. */
+export function monthBeforeFor(week: Period, point: 'start' | 'middle' | 'end'): Period {
+  const before = previousPeriod('monthly', monthPeriod(week.to.slice(0, 7)))
+  return point === 'start' ? { from: before.from, to: addDays(before.from, Number(week.to.slice(8, 10)) - 1) } : before
+}
+
+/** The months whose email says something about the year, and the dates it needs. */
+export function yearLinePeriod(month: Period): Period | null {
+  const year = Number(month.from.slice(0, 4))
+  const m = month.from.slice(5, 7)
+  if (m === '01') return yearPeriod(year - 1)
+  return m === '06' || m === '11' ? { from: `${year}-01-01`, to: month.to } : null
+}
+
 const tracksIncome = (p: Pick<Profile, 'transaction_mode'>) => p.transaction_mode !== 'expenses_only'
 
 /** Too few entries makes a summary useless, so it isn't sent. */
@@ -110,6 +135,13 @@ export function hasEnough(kind: SummaryKind, stats: Stats, profile: Pick<Profile
   if (kind === 'weekly') return stats.expense_entries >= 5 && stats.spend_days >= 3
   const entries = tracksIncome(profile) ? stats.entries : stats.expense_entries
   return entries >= (kind === 'monthly' ? 3 : 10)
+}
+
+/** Too little for the full weekly email, but still using the app: something was
+ *  added for this week or the one before. After that the emails stop. */
+export function isQuietWeek(stats: Stats, previous: Stats, profile: Pick<Profile, 'transaction_mode'>): boolean {
+  const entries = (s: Stats) => (tracksIncome(profile) ? s.entries : s.expense_entries)
+  return !hasEnough('weekly', stats, profile) && entries(stats) + entries(previous) > 0
 }
 
 // ── Budgets and bills: the same rules as the app ────────────────────────────
@@ -167,6 +199,12 @@ export interface SummaryInput {
   bills?: { count: number; total: number }
   /** Yearly: December, which has no email of its own then */
   december?: { stats: Stats; previous: Stats }
+  /** Weekly: the short email for a week with few entries */
+  quiet?: boolean
+  /** Weekly, at a monthPoint(): the month up to the period's end, and what it is compared with */
+  monthSoFar?: { now: Stats; then: Stats }
+  /** Monthly, when there is a yearLinePeriod() */
+  year?: Stats
 }
 
 const list = (items: string[]) =>
@@ -182,10 +220,12 @@ export function buildSummary(input: SummaryInput): Summary {
   const inBrackets = (n: number) => (hide ? '' : ` (${money(n)})`)
   const before = { weekly: 'the week before', monthly: 'the month before', yearly: 'the year before' }[kind]
 
+  /** Whether the person was already using the app for most of a period */
+  const covers = (p: Period) => !!stats.first_entry && stats.first_entry <= addDays(p.from, Math.floor(daysIn(p) / 4))
+
   // Everyday spending against the period before
   function change(now: Stats, then: Stats, thenPeriod: Period, name: string): string | null {
-    const grace = Math.floor(daysIn(thenPeriod) / 4)
-    if (!now.first_entry || now.first_entry > addDays(thenPeriod.from, grace) || then.regular <= 0) return null
+    if (!covers(thenPeriod) || then.regular <= 0) return null
     const diff = now.regular - then.regular
     const pct = Math.round((diff / then.regular) * 100)
     const what = now.spent > now.regular || then.spent > then.regular ? 'Everyday spending was' : 'That is'
@@ -202,6 +242,7 @@ export function buildSummary(input: SummaryInput): Summary {
     if (!hide) {
       if (income && s.income > 0) rows.push({ label: 'Income', value: money(s.income), tone: 'good' })
       if (s.spent > 0 || !income) rows.push({ label: 'Spent', value: money(s.spent) })
+      if (kind === 'weekly' && comparison) rows.push({ label: 'The week before', value: money(previous.spent) })
       if (income && s.income > 0 && s.spent > 0) {
         const left = s.income - s.spent
         rows.push(left >= 0
@@ -210,6 +251,11 @@ export function buildSummary(input: SummaryInput): Summary {
       }
     }
     if (s.spent > 0 && comparison) notes.push(comparison)
+    if (kind === 'weekly' && !comparison && stats.first_entry) {
+      notes.push(covers(previousPeriod(kind, period))
+        ? 'There was no everyday spending the week before to compare with.'
+        : `No comparison with the week before yet: your first entry is from ${dayLabel(stats.first_entry)}.`)
+    }
     if (income && s.income > 0 && s.spent > 0 && s.spent <= s.income) {
       notes.push(`You kept ${Math.round(((s.income - s.spent) / s.income) * 100)}% of your income.`)
     } else if (hide && income && s.income > 0 && s.spent > s.income) notes.push('You spent more than you earned.')
@@ -296,20 +342,79 @@ export function buildSummary(input: SummaryInput): Summary {
     }
   }
 
+  /** One line at the start, middle and end of a month */
+  function monthLine(): Section | null {
+    const point = monthPoint(period)
+    if (!point || !input.monthSoFar) return null
+    const { now, then } = input.monthSoFar
+    const thenPeriod = monthBeforeFor(period, point)
+    if (!covers(thenPeriod) || then.regular <= 0) return null
+    const month = monthName(period.to)
+    const old = monthName(thenPeriod.from)
+    const pct = Math.round((now.regular / then.regular) * 100)
+    const what = now.spent > now.regular || then.spent > then.regular ? 'everyday spending' : 'spending'
+    const against = point === 'start' ? `the same days of ${old}` : `all of ${old}`
+    // As in change(): a percentage says little when the earlier amount was tiny
+    const share = pct > 300 ? `much more than in ${against}` : point === 'start' ? `${pct}% of ${against}` : `${pct}% of ${old}'s total`
+    const last = monthPeriod(period.to.slice(0, 7)).to
+    const lead = point === 'middle' ? `About halfway through ${month}. `
+      : point === 'end' ? `${month} ends on ${WEEKDAYS[utc(last).getUTCDay()]} ${Number(last.slice(8, 10))}. ` : ''
+    const useShare = hide || (point === 'middle' && pct <= 300)
+    const said = useShare ? `${what} so far is ${share}` : `${what} so far is ${money(now.regular)}, against ${money(then.regular)} in ${against}`
+    return { title: `${month} so far`, notes: [`${lead}${said[0].toUpperCase()}${said.slice(1)}.`] }
+  }
+
+  /** One line in the January, June and November emails */
+  function yearLine(): Section | null {
+    const y = input.year
+    if (!y || !stats.first_entry) return null
+    const thisYear = period.from.slice(0, 4)
+    if (period.from.slice(5, 7) === '01') {
+      const last = String(Number(thisYear) - 1)
+      // Only months the person was using the app for, and at least 3 of them
+      const first = stats.first_entry
+      const from = first < `${last}-01-01` ? 1 : first.slice(0, 4) !== last ? 13
+        : Number(first.slice(5, 7)) + (Number(first.slice(8, 10)) > 8 ? 1 : 0)
+      const count = 13 - from
+      const average = y.months.filter((m) => Number(m.month.slice(5, 7)) >= from).reduce((sum, m) => sum + m.spent, 0) / count
+      if (count < 3 || !(average > 0) || stats.spent <= 0) return null
+      const pct = Math.round((stats.spent / average) * 100)
+      const said = !hide ? `You spent ${money(stats.spent)}, against an average of ${money(Math.round(average))} a month in ${last}.`
+        : pct > 300 ? `You spent much more than in an average month of ${last}.` : `Your spending was ${pct}% of an average month in ${last}.`
+      const events = stats.spent > stats.regular || y.spent > y.regular ? ' Trips and events are included.' : ''
+      return { title: `The first month of ${thisYear}`, notes: [said + events] }
+    }
+    const months = y.months.filter((m) => m.spent > 0)
+    if (months.length < 3) return null
+    const top = months.reduce((a, b) => (b.spent > a.spent ? b : a))
+    const since = stats.first_entry > `${thisYear}-01-31` ? ` since your first entry in ${monthName(stats.first_entry)}` : ''
+    const said = hide ? '' : `You have spent ${money(y.spent)}${since || ' so far'}. `
+    const events = y.spent > y.regular ? ' Trips and events are included.' : ''
+    return {
+      title: period.from.slice(5, 7) === '06' ? `Halfway through ${thisYear}` : `One month left in ${thisYear}`,
+      notes: [`${said}The highest month was ${monthName(`${top.month}-01`)}${inBrackets(top.spent)}.${events}`],
+    }
+  }
+
   const sections: (Section | null)[] = []
   const endMonth = monthName(period.to)
 
   if (kind === 'weekly') {
     const range = period.from.slice(0, 7) === period.to.slice(0, 7)
       ? `${Number(period.from.slice(8))} to ${dayLabel(period.to)}` : `${dayLabel(period.from)} to ${dayLabel(period.to)}`
-    sections.push(totals(stats, comparison, 'The week in short', ''), categories(stats, 3),
+    if (input.quiet) {
+      sections.push(quietWeek(), monthLine(), { title: 'Missed something?', notes: ['You can still add it in the app.'] })
+      const email = finish(`A quiet week: ${range}`, 'A quiet week', `${range} ${period.to.slice(0, 4)}`)
+      return { ...email, preview: stats.expense_entries > 0 ? `${counted(stats)}.` : 'No personal expenses recorded.' }
+    }
+    sections.push(totals(stats, comparison, 'The week in short', ''), monthLine(), categories(stats, 3),
       { title: 'Worth knowing', notes: [...movers(false), ...habits] }, budgetSection(input.budgets, endMonth), dueSection())
     return finish(`Your week: ${range}`, 'Your week', `${range} ${period.to.slice(0, 4)}`)
   }
 
   if (kind === 'monthly') {
     const label = `${endMonth} ${period.to.slice(0, 4)}`
-    sections.push(totals(stats, comparison, 'The month in short', 'No income was added this month.'), categories(stats, 5),
+    sections.push(totals(stats, comparison, 'The month in short', 'No income was added this month.'), yearLine(), categories(stats, 5),
       { title: 'Worth knowing', notes: [...movers(true), ...habits] }, budgetSection(input.budgets, endMonth))
     return finish(`Your ${label} summary`, label, 'Your monthly summary')
   }
@@ -345,6 +450,24 @@ export function buildSummary(input: SummaryInput): Summary {
   const since = stats.first_entry && stats.first_entry > `${year}-01-31`
     ? `Since your first entry in ${monthName(stats.first_entry)}` : 'Your year-end summary'
   return finish(`Your ${year} summary`, `Your ${year}`, since)
+
+  function counted(s: Stats): string {
+    return `${plural(s.expense_entries, 'expense')} on ${plural(s.spend_days, 'day')}`
+  }
+
+  // Few entries can also mean some were forgotten, so nothing here says "you
+  // spent less". Household spending isn't counted, hence "personal".
+  function quietWeek(): Section {
+    const value = (s: Stats) => (s.expense_entries === 0 ? 'No expenses'
+      : hide ? counted(s) : `${plural(s.expense_entries, 'expense')}, ${money(s.spent)}`)
+    const rows: Row[] = [{ label: 'This week', value: value(stats) }]
+    const notes: string[] = []
+    if (stats.first_entry && stats.first_entry < period.from) rows.push({ label: 'The week before', value: value(previous) })
+    else if (stats.first_entry) notes.push(`No comparison with the week before yet: your first entry is from ${dayLabel(stats.first_entry)}.`)
+    const without = days - stats.spend_days
+    if (without > 0) notes.unshift(`${plural(without, 'day')} with no personal expenses recorded.`)
+    return { title: 'The week in short', rows, notes }
+  }
 
   function dueSection(): Section | null {
     const rows: Row[] = []

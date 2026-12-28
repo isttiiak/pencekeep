@@ -30,7 +30,7 @@ Reference sheet for our future selves: what the current **$0/month stack** gives
 ### 2. Resend Email Quota — **100 emails/day · 3,000/month**
 
 - **Symptom:** With a few hundred active users, the monthly summaries take several days to go out.
-- **Already in place (`039`):** at most 70 summaries a day, the rest the next day; no weekly email for quiet weeks. Monthly summaries wait up to 7 days, so past ~450 of them some would be dropped. Budget alerts are not counted in the 70.
+- **Already in place (`039`):** at most 70 summaries a day, the rest the next day; the short emails for quiet weeks go last, and stop after two weeks without entries. Monthly summaries wait up to 7 days, so past ~450 of them some would be dropped. Budget alerts are not counted in the 70.
 - **Paid upgrade:** **Resend Pro** (~$20/mo for 50,000 emails/mo) or switch to **Amazon SES** (~$0.10 per 1,000 emails).
 
 ### 3. Supabase Storage & Egress — **1 GB storage · 5 GB/mo egress**

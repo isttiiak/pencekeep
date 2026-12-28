@@ -1182,7 +1182,7 @@ function AISectionForm() {
 // ── Notifications ────────────────────────────────────────────────────────────
 type NotifyKey = 'notify_weekly_digest' | 'notify_monthly_digest' | 'notify_year_end' | 'email_hide_amounts'
 const NOTIFY_ROWS: { key: NotifyKey; label: string; desc: string }[] = [
-  { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Mondays, only after a week with enough entries. Skipped when a monthly or year-end summary is close.' },
+  { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Mondays, and a shorter one after a quiet week. Skipped when a monthly or year-end summary is close.' },
   { key: 'notify_monthly_digest', label: 'Monthly summary',  desc: 'On the 2nd: totals, top categories and budgets for the month before.' },
   { key: 'notify_year_end',       label: 'Year-end summary', desc: 'On 3 January: your whole year, with December included.' },
   { key: 'email_hide_amounts',    label: 'Hide amounts',     desc: 'Emails show percentages and category names, but no money amounts.' },

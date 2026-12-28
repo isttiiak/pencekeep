@@ -352,8 +352,8 @@ UNIQUE(user_id, category_id, alert_month)
 #### `summary_email_log` (039)
 One row per user, `kind` (weekly/monthly/yearly) and `period_start`, so a summary goes out once. Written only by the Edge
 Function, through `claim_summary_email()`, which also holds the limit of 70 a day. Never grant that function or the
-`email_summary_*` ones to `authenticated`: they take a user id. Weekly needs 5 expenses on 3 days and is skipped near a
-bigger summary; the year-end email replaces December's monthly one.
+`email_summary_*` ones to `authenticated`: they take a user id. Weekly needs 5 expenses on 3 days, otherwise a short "quiet week" email goes out last,
+unless this week and the one before have no entries. Both are skipped near a bigger summary; the year-end email replaces December's monthly one.
 
 #### `events` (020, constraints tightened in 027)
 ```sql
