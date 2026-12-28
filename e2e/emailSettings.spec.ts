@@ -3,6 +3,8 @@ import { profile, session, signIn, user } from './fakeAccount'
 
 test('the link in an email opens the email switches, and they save', async ({ page }) => {
   let saved: Record<string, unknown> = {}
+  let hold: Promise<void> | null = null
+  let fail = false
   await page.route(/https:\/\/[^/]+\.supabase\.co\//, async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
@@ -12,7 +14,11 @@ test('the link in an email opens the email switches, and they save', async ({ pa
     if (path.endsWith('/auth/v1/token')) return reply(session())
     if (path.endsWith('/auth/v1/user')) return reply(user)
     if (path.endsWith('/rest/v1/profiles')) {
-      if (req.method() === 'PATCH') saved = { ...saved, ...req.postDataJSON() }
+      if (req.method() === 'PATCH') {
+        await hold
+        if (fail) return route.fulfill({ status: 500, json: { message: 'no connection' }, headers })
+        saved = { ...saved, ...req.postDataJSON() }
+      }
       return reply({ ...profile, deleted_at: null, timezone: 'Asia/Dhaka', summary_week_end: null, summary_time: '21:29:00', ...saved })
     }
     return reply([])
@@ -43,5 +49,23 @@ test('the link in an email opens the email switches, and they save', async ({ pa
   await time.selectOption('8:29 AM')
   await expect(page.getByText('covers the 7 days up to Saturday')).toBeVisible()
   expect(saved).toMatchObject({ summary_week_end: 0, summary_time: '08:29' })
+
+  // A slow save shows the new choice at once, and says when it is done
+  let release = () => {}
+  hold = new Promise((resolve) => { release = resolve })
+  await day.selectOption('Tuesday')
+  await expect(day).toBeDisabled()
+  await expect(day).toHaveValue('2')
+  await expect(page.getByText('Your weekly email comes on Tuesday.')).toHaveCount(0)
+  release()
+  await expect(page.getByText('Saved. Your weekly email comes on Tuesday.')).toBeVisible()
+  await expect(day).toBeEnabled()
+  await expect(day).toHaveValue('2')
+
+  // A failed one goes back
+  fail = true
+  await time.selectOption('6:29 PM')
+  await expect(page.getByText('Not saved: no connection')).toBeVisible()
+  await expect(time).toHaveValue('08:29')
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/set-emails.png` })
 })

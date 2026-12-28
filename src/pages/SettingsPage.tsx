@@ -74,6 +74,7 @@ import {
 import {
   DEFAULT_SUMMARY_TIME, SUMMARY_TIMES, WEEKDAY_NAMES, defaultWeekEnd, formatSummaryTime, lastDayCovered,
 } from '@/lib/emailSchedule'
+import type { UserProfile } from '@/types/database.types'
 import AIConsentCard from '@/components/ai/AIConsentCard'
 import { GROQ_MODELS } from '@/lib/constants'
 import './SettingsPage.css'
@@ -1191,35 +1192,41 @@ const NOTIFY_ROWS: { key: NotifyKey; label: string; desc: string }[] = [
   { key: 'email_hide_amounts',    label: 'Hide amounts',     desc: 'Emails show percentages and category names, but no money amounts.' },
 ]
 
+type EmailSettings = Partial<Pick<UserProfile, NotifyKey | 'summary_week_end' | 'summary_time'>>
+
 function NotificationsSection() {
   const { profile, setProfile } = useAuthStore()
   const isDemo = useDemoStore((s) => s.isDemo)
   const addToast = useUIStore((s) => s.addToast)
-  const [saving, setSaving] = useState<NotifyKey | 'summary_week_end' | 'summary_time' | null>(null)
+  // Choices still being saved, shown at once instead of the old value
+  const [saving, setSaving] = useState<EmailSettings>({})
   // The last two are missing on databases without migration 039
-  const isOn = (key: NotifyKey) => profile?.[key] ?? key !== 'email_hide_amounts'
+  const isOn = (key: NotifyKey) => saving[key] ?? profile?.[key] ?? key !== 'email_hide_amounts'
 
-  const weekEnd = profile?.summary_week_end ?? defaultWeekEnd(profile?.timezone)
-  const time = profile?.summary_time?.slice(0, 5) ?? DEFAULT_SUMMARY_TIME
+  const weekEnd = saving.summary_week_end ?? profile?.summary_week_end ?? defaultWeekEnd(profile?.timezone)
+  const time = (saving.summary_time ?? profile?.summary_time)?.slice(0, 5) ?? DEFAULT_SUMMARY_TIME
   const times = SUMMARY_TIMES.includes(time) ? SUMMARY_TIMES : [...SUMMARY_TIMES, time].sort()
   // Without migration 045 there is nowhere to save these
   const canSchedule = isDemo || profile?.summary_time !== undefined
 
-  async function save(key: NonNullable<typeof saving>, value: boolean | number | string) {
+  async function save<K extends keyof EmailSettings>(key: K, value: EmailSettings[K], message?: string) {
     if (isDemo || !profile) return
-    setSaving(key)
+    setSaving((s) => ({ ...s, [key]: value }))
     const { data, error } = await supabase
       .from('profiles')
       .update({ [key]: value })
       .eq('id', profile.id)
       .select()
       .single()
-    setSaving(null)
     if (error) {
-      addToast({ type: 'error', message: error.message })
+      addToast({ type: 'error', message: `Not saved: ${error.message}` })
     } else {
-      setProfile(data)
+      // Only this setting: another one may have been saved in the meantime
+      const current = useAuthStore.getState().profile
+      if (current?.id === data.id) setProfile({ ...current, [key]: data[key] } as UserProfile)
+      if (message) addToast({ type: 'success', message })
     }
+    setSaving((s) => ({ ...s, [key]: undefined }))
   }
 
   return (
@@ -1241,7 +1248,7 @@ function NotificationsSection() {
                 aria-pressed={enabled}
                 className={`ai-power-btn ${enabled ? 'ai-power-on' : 'ai-power-off'}`}
                 onClick={() => save(row.key, !enabled)}
-                disabled={saving === row.key || isDemo}
+                disabled={saving[row.key] !== undefined || isDemo}
               >
                 <Power size={14} />
                 <span>{enabled ? 'ON' : 'OFF'}</span>
@@ -1257,8 +1264,11 @@ function NotificationsSection() {
             <select
               className="settingspage-pf-select"
               value={weekEnd}
-              disabled={isDemo || saving === 'summary_week_end' || !isOn('notify_weekly_digest')}
-              onChange={(e) => save('summary_week_end', Number(e.target.value))}
+              disabled={isDemo || saving.summary_week_end !== undefined || !isOn('notify_weekly_digest')}
+              onChange={(e) => {
+                const day = Number(e.target.value)
+                save('summary_week_end', day, `Saved. Your weekly email comes on ${WEEKDAY_NAMES[day]}.`)
+              }}
             >
               {WEEKDAY_NAMES.map((name, day) => <option key={name} value={day}>{name}</option>)}
             </select>
@@ -1268,8 +1278,8 @@ function NotificationsSection() {
             <select
               className="settingspage-pf-select"
               value={time}
-              disabled={isDemo || saving === 'summary_time'}
-              onChange={(e) => save('summary_time', e.target.value)}
+              disabled={isDemo || saving.summary_time !== undefined}
+              onChange={(e) => save('summary_time', e.target.value, `Saved. Summary emails come at ${formatSummaryTime(e.target.value)}.`)}
             >
               {times.map((t) => <option key={t} value={t}>{formatSummaryTime(t)}</option>)}
             </select>
