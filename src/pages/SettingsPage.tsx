@@ -187,7 +187,7 @@ function BudgetSection() {
       <div className="settings-section-header">
         <div>
           <h2 className="settings-section-title"><DollarSign size={16} /> Budget Limits</h2>
-          <p className="settings-section-desc">Set monthly spending caps per category. A warning shows at 80%, alert at 100%.</p>
+          <p className="settings-section-desc">Set monthly spending caps per category. You get a warning in the app at 80%, and again when a budget is used up.</p>
         </div>
         <div className="budget-header-actions">
           <button
@@ -1180,9 +1180,8 @@ function AISectionForm() {
 }
 
 // ── Notifications ────────────────────────────────────────────────────────────
-type NotifyKey = 'notify_budget_alerts' | 'notify_weekly_digest' | 'notify_monthly_digest' | 'notify_year_end' | 'email_hide_amounts'
+type NotifyKey = 'notify_weekly_digest' | 'notify_monthly_digest' | 'notify_year_end' | 'email_hide_amounts'
 const NOTIFY_ROWS: { key: NotifyKey; label: string; desc: string }[] = [
-  { key: 'notify_budget_alerts',  label: 'Budget alerts',    desc: 'Email when a category uses up its monthly budget, or an event reaches 80% or all of its budget.' },
   { key: 'notify_weekly_digest',  label: 'Weekly summary',   desc: 'Mondays, only after a week with enough entries. Skipped when a monthly or year-end summary is close.' },
   { key: 'notify_monthly_digest', label: 'Monthly summary',  desc: 'On the 2nd: totals, top categories and budgets for the month before.' },
   { key: 'notify_year_end',       label: 'Year-end summary', desc: 'On 3 January: your whole year, with December included.' },

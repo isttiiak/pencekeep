@@ -1,0 +1,101 @@
+.budget-alert {
+  --budget-alert-color: var(--accent-gold);
+  border: 1px solid var(--budget-alert-color);
+  border-left-width: 4px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--budget-alert-color) 10%, var(--bg-card));
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+.budget-alert-exceeded {
+  --budget-alert-color: var(--accent-red);
+}
+.budget-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.budget-alert-title svg {
+  color: var(--budget-alert-color);
+  flex-shrink: 0;
+}
+.budget-alert-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 8px;
+}
+.budget-alert-row {
+  --budget-row-color: var(--accent-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.budget-alert-row-exceeded {
+  --budget-row-color: var(--accent-red);
+}
+.budget-alert-row:hover {
+  background: var(--bg-hover);
+}
+.budget-alert-row:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+}
+.budget-alert-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.budget-alert-name {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.budget-alert-kind {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.budget-alert-status {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.budget-alert-arrow {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.budget-alert-track {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.budget-alert-bar {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--budget-row-color);
+}
+.budget-alert-detail,
+.budget-alert-more {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.budget-alert-more {
+  margin: 8px 0 0;
+}

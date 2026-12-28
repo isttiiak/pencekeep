@@ -36,7 +36,7 @@ Pencekeep is an open-source personal finance app (part of the [Bustandeen](https
 - **Paste a payment SMS:** a bKash, Nagad or bank message fills the form, read entirely on your device
 - **Repeat and bulk edit:** add an entry again in one tap, or select several to recategorise or delete (with Undo)
 - Search, filter by category, type, payment method, event tag, and month
-- **Budget limits & Budget Rollover:** per-category monthly spending caps (amber at 80%, red at 100%) with optional rollover carrying last month's unspent amount forward one month
+- **Budget limits & Budget Rollover:** per-category monthly spending caps (amber at 80%, red at 100%) with optional rollover carrying last month's unspent amount forward one month. A highlighted card on Home and a message when an entry gets there warn you, for event budgets too
 - **Recurring Rules:** schedule Weekly / Monthly / Yearly bills and income, due entries are added when you open the app (with Undo), and bills due in the next 3 days show under the bell
 - No-spend streak tracker with calendar heatmap
 - CSV import for bank files: column matching, day-first or month-first dates, separate debit and credit columns, category suggestions, duplicate detection
@@ -167,7 +167,7 @@ pnpm install
 ### 2. Set up Supabase
 
 1. Create a new Supabase project
-2. Go to **SQL Editor** and run **all** migrations in `supabase/migrations/` in numeric order (`001_initial_schema.sql` through `042_change_and_remind.sql`)
+2. Go to **SQL Editor** and run **all** migrations in `supabase/migrations/` in numeric order (`001_initial_schema.sql` through `044_stop_budget_emails.sql`)
 3. Copy your project URL and anon key from **Settings → API**
 4. Optional, for email notifications: deploy the `notifications` Edge Function with its secrets, then **after** running every migration, store your project URL and cron secret as shown at the top of `029_recurring_and_notification_jobs.sql`
 

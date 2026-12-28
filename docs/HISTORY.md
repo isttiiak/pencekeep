@@ -700,6 +700,7 @@ Sheet 6: Ledger Payments
 | 2026-12-26 | A waiting payment is changed by replacing it, not by editing it; reminders reuse the request; activity badges show the state now (042) | A wrong payment could only be withdrawn from the Payments tab, which was hard to find. Editing in place would let the receiver confirm an amount in the moment it changes. Asking twice made a second request, so a reminder now brings the same one back. The history said "Pending" for good, even after a payment was confirmed; the lines stay as written and only the badge is worked out |
 | 2026-12-28 | Household money never enters personal expenses; the copy options are gone and old copies no longer count (043) | A bill paid for others is lending, and being paid back isn't income, so copying either made personal totals wrong, and copying both a share and its payment counted it twice. What someone spent is their own share, which `get_my_household_shares()` returns. Old copies are kept, not deleted, because people may have edited them. Replaces the 2026-12-25 rule that the AI counts logged copies |
 | 2026-12-28 | Analytics compares a period in progress with the same days of the earlier one, and hides a comparison the history doesn't cover | A month half over always looks cheaper than a whole one, and a new user's first weeks would look like a huge rise. The AI period summary gets finished totals only, grouped by month, quarter or year, so its size doesn't grow with the range and the model never does the sums |
+| 2026-12-28 | Budget warnings are shown in the app and no longer emailed (044) | The email was checked once a day, came only after a category's budget was gone, and used up the free plan's daily limit that summaries and sign-up emails share. A message when an entry crosses 80% or 100% comes while the user can still act, and Home keeps showing it |
 
 ---
 
@@ -712,4 +713,3 @@ Sheet 6: Ledger Payments
 - [ ] **GitHub username** for repo URL in README
 
 ---
-

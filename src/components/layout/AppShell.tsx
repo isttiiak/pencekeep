@@ -13,6 +13,7 @@ import GlobalAdvisorDrawer from '@/components/ai/GlobalAdvisorDrawer'
 import { Logo } from '@/components/common/Logo'
 import { isAIEnabled } from '@/lib/groq'
 import { useAISettingsVersion } from '@/lib/aiKeySync'
+import { useBudgetWarnings } from '@/hooks/useBudgetAlerts'
 import { useNotificationsRealtime } from '@/hooks/useNotifications'
 import { useAutoMaterializeRecurring } from '@/hooks/useRecurring'
 import { useDemoStore } from '@/stores/demoStore'
@@ -27,6 +28,7 @@ export default function AppShell() {
   useAISettingsVersion() // re-render when AI settings arrive from the account
   useNotificationsRealtime()
   useAutoMaterializeRecurring()
+  useBudgetWarnings()
 
   useEffect(() => {
     // A link to a section, such as /settings#emails, starts there instead. Pages

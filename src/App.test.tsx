@@ -32,7 +32,6 @@ const mockProfile: UserProfile = {
   timezone: 'UTC',
   created_at: '2026-01-01T00:00:00Z',
   deleted_at: null,
-  notify_budget_alerts: false,
   notify_weekly_digest: false,
   notify_monthly_digest: false,
   transaction_mode: 'both',

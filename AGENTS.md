@@ -104,7 +104,7 @@ Phases 1–7 shipped, then feature releases up to **v2.16.0**. Detail up to v1.8
 |------|---------|
 | Supabase | PostgreSQL database + Auth + Row Level Security + Storage (`receipts` bucket) + Realtime (household, notifications) + Edge Functions |
 | Supabase Auth | Email+password + Google. With `VITE_GOOGLE_CLIENT_ID` set, `GoogleSignInButton` uses Google Identity Services + `signInWithIdToken`; otherwise it falls back to `signInWithOAuth` |
-| Supabase Edge Functions | `private.purge_deleted_users()` (30-day account purge, daily since `032`) + `notifications` (Phase 4 — budget/weekly/monthly emails, triggered by `pg_cron`). NOT used for AI calls; Groq calls are BYOK/client-side by design |
+| Supabase Edge Functions | `private.purge_deleted_users()` (30-day account purge, daily since `032`) + `notifications` (weekly/monthly/year-end emails, triggered by `pg_cron`; no budget emails since 044). NOT used for AI calls; Groq calls are BYOK/client-side by design |
 | Resend | Outbound email for the `notifications` Edge Function, from the verified domain `mail.bustandeen.com` — server-side only, key never in the client bundle |
 | Vercel | Frontend hosting + auto-deploy from GitHub, plus one function: `api/keep-alive.ts`, pinged by cron-job.org every 2 days so the free Supabase project is not paused. CSP lives in `vercel.json`: a new external host must be added there |
 | pnpm | Package manager (NOT npm or yarn) |
@@ -145,10 +145,10 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–043; the next free number is 044
+├── migrations/          ← 001–044; the next free number is 045
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
-└── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts, render.ts and alerts.ts are plain code,
-                               tested in tests/summary-email.test.ts and tests/budget-alerts.test.ts; index.ts holds the database and email calls
+└── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
+                               tested in tests/summary-email.test.ts; index.ts holds the database and email calls
 ```
 
 Migrations run in numeric order and are never edited once released. See the `migrate` skill.
@@ -181,7 +181,7 @@ currency               text DEFAULT 'BDT'
 timezone               text DEFAULT 'Asia/Dhaka'
 created_at             timestamptz DEFAULT now()
 deleted_at             timestamptz              -- soft delete, NULL = active
-notify_budget_alerts   boolean NOT NULL DEFAULT true   -- added in 004_currency_and_notifications.sql (Phase 4)
+notify_budget_alerts   boolean NOT NULL DEFAULT true   -- unused since 044; budget warnings are in the app
 notify_weekly_digest   boolean NOT NULL DEFAULT true   -- added in 004_currency_and_notifications.sql (Phase 4)
 notify_monthly_digest  boolean NOT NULL DEFAULT true   -- added in 004_currency_and_notifications.sql (Phase 4)
 transaction_mode       text NOT NULL DEFAULT 'both'    -- 'expenses_only' | 'both' — added in 010_add_transaction_mode.sql (applied live)
@@ -363,7 +363,8 @@ end_date     date
 budget       numeric(12,2)               -- NULL or > 0
 status       text DEFAULT 'active'       -- 'active' | 'completed'
 ```
-`event_budget_alert_log` (027) is the event version of `budget_alert_log`.
+`event_budget_alert_log` (027) is the event version of `budget_alert_log`. Both are unused since 044. Budget warnings are worked
+out in the app (`lib/budgetAlerts.ts`), for categories and active events: a card on Home, and a message when an entry gets there.
 
 #### `recurring_rules` (008)
 ```sql

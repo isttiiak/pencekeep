@@ -14,7 +14,7 @@ export const user = {
 export const profile = {
   id: user.id, email: EMAIL, full_name: 'Test User', avatar_url: null, currency: 'BDT', timezone: 'Asia/Dhaka',
   created_at: user.created_at, onboarded_at: user.created_at, transaction_mode: 'both',
-  notify_budget_alerts: true, notify_weekly_digest: true, notify_monthly_digest: true,
+  notify_weekly_digest: true, notify_monthly_digest: true,
 }
 
 const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')

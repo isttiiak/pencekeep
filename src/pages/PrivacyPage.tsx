@@ -79,10 +79,10 @@ export default function PrivacyPage() {
 
           <h2>4. Optional Email Notifications</h2>
           <p>
-            Budget alerts and weekly, monthly and year-end summaries are on when you create an account.
+            Weekly, monthly and year-end summaries are on when you create an account.
             They are sent via Resend from <code>pencekeep@mail.bustandeen.com</code> and can include
             your totals and category names, but never the names of people, descriptions or account
-            names. A budget alert for an event includes the event&apos;s name. You can hide amounts or
+            names. You can hide amounts or
             turn off any email
             notification anytime in Settings. Essential account emails (such as signup confirmation
             and password resets) are sent by Supabase Auth.

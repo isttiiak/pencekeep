@@ -119,6 +119,9 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
         a card showing where the money went.
   - [x] **d. Comparisons** with the previous period and last year, biggest changes, then AI summaries for a whole range.
 
+- [x] **3.20 Budget warnings in the app.** A highlighted card on Home and a message when an entry takes a category or event
+      budget to 80% or uses it up. Replaces the budget emails. Needs migration `044` and the updated `notifications` function.
+
 ### Later
 
 - [ ] **3.12 Offline entry.** Queue expense changes while offline and sync later. Design in `archive/2026-12-roadmap.md`,

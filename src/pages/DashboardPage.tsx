@@ -12,6 +12,7 @@ import { useExpenses } from '@/hooks/useExpenses'
 import { useEvents } from '@/hooks/useEvents'
 import { usePersons } from '@/hooks/useLedger'
 import { useBalance } from '@/hooks/useBalance'
+import { useBudgetAlerts } from '@/hooks/useBudgetAlerts'
 import { useNoSpendStreak } from '@/hooks/useNoSpendStreak'
 import { useRecurringRules } from '@/hooks/useRecurring'
 import {
@@ -27,6 +28,7 @@ import { useIsExpensesOnly } from '@/hooks/useTrackingMode'
 import MonthPicker from '@/components/common/MonthPicker'
 import ErrorBanner from '@/components/common/ErrorBanner'
 import BalanceCard from '@/components/balance/BalanceCard'
+import BudgetAlertCard from '@/components/expenses/BudgetAlertCard'
 import './DashboardPage.css'
 
 function getMonthRange(year: number, month0: number, offset = 0) {
@@ -69,6 +71,7 @@ export default function DashboardPage() {
   const recurringRulesQ = useRecurringRules()
   const eventsQ = useEvents()
   const balance = useBalance()
+  const budgetAlerts = useBudgetAlerts()
 
   const { data: allTxns = [] } = allTxnsQ
   const { data: eventTxns = [] } = eventTxnsQ
@@ -83,10 +86,11 @@ export default function DashboardPage() {
   // otherwise — this dashboard alone fires concurrent queries, so it's the
   // page most exposed to a single transient failure looking like missing data.
   const queries = [allTxnsQ, eventTxnsQ, thisTxnsQ, lastTxnsQ, yearTxnsQ, personsQ, recurringRulesQ, eventsQ]
-  const hasError = balance.isError || queries.some((q) => q.isError)
+  const hasError = balance.isError || budgetAlerts.isError || queries.some((q) => q.isError)
   const retryAll = () => {
     queries.forEach((q) => q.refetch())
     balance.refetch()
+    budgetAlerts.refetch()
   }
 
   const streak = useNoSpendStreak(allTxns)
@@ -171,6 +175,9 @@ export default function DashboardPage() {
       </motion.div>
 
       {hasError && <ErrorBanner onRetry={retryAll} />}
+
+      {/* About today, so not while looking at another month */}
+      {isCurrentMonth && <BudgetAlertCard alerts={budgetAlerts.alerts} />}
 
       {/* KPI grid */}
       <motion.div className="dash-kpi-grid" variants={staggerContainer}>
