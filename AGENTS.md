@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–045; the next free number is 046
+├── migrations/          ← 001–046; the next free number is 047
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -192,6 +192,7 @@ summary_time           time NOT NULL DEFAULT '21:29'   -- 045; for every summary
 onboarded_at           timestamptz                     -- 016; set by the complete_onboarding() RPC
 balance_include_ledger       boolean NOT NULL DEFAULT true    -- 034; what the total balance counts
 balance_include_investments  boolean NOT NULL DEFAULT false   -- 034
+payment_wallets, payment_banks  text[]           -- 046; the user's own lists, NULL = defaults for the currency
 ```
 
 #### `categories`
@@ -205,6 +206,7 @@ color_hex     text                      -- e.g. "#4FA981" (user-set category col
 is_default    boolean DEFAULT false     -- true = shipped with app, user can add more
 event_id      uuid REFERENCES events(id) ON DELETE CASCADE  -- 021; set = category belongs to one event only
 created_at    timestamptz DEFAULT now()
+-- 046: (name, main_group) is unique per user for main categories, and per event for event ones
 ```
 
 #### `budget_limits`
@@ -567,6 +569,8 @@ The values live in `lib/constants.ts` and `lib/region.ts`; read them there. What
   `private.seed_global_categories` elsewhere), not from `DEFAULT_CATEGORIES`. Change both together.
 - **Payment methods, accounts and relationships are free text** since migration 013: users add their
   own. Never assume a value is in `PAYMENT_METHODS`/`ACCOUNTS`/`RELATIONSHIPS`.
+- **Wallet and bank lists belong to the account** (046). Read and change them only through `lib/paymentMethodPrefs.ts`;
+  `lib/paymentMethodSync.ts` saves them. Sign-out clears every `pencekeep_` key, so nothing a user made may live only there.
 - Mobile wallets are stored as `MFS - <name>` in every region. Display them with
   `formatPaymentMethod()`, and group them with `getMethodGroup()`.
 - Card and Bank Transfer share one bank-account list (`BANK_ACCOUNTS`, customised in `paymentMethodPrefs`).

@@ -19,7 +19,7 @@ export const REGION_PRESETS = {
     walletLabel: 'MFS',
     walletProviderLabel: 'MFS provider',
     wallets: ['MFS - bKash', 'MFS - Nagad', 'MFS - Rocket'],
-    bankAccounts: ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'Other'],
+    bankAccounts: ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Other'],
   },
   global: {
     walletLabel: 'Wallet',

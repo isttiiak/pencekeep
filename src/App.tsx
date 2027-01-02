@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/authStore'
 import { useDemoStore } from '@/stores/demoStore'
 import { loadAISettings, resetAIKeySync } from '@/lib/aiKeySync'
+import { applyAccountLists, paymentListsRevision } from '@/lib/paymentMethodSync'
 import { clearLocalUserData, formatDate } from '@/lib/utils'
 import DeleteNowPanel from '@/components/auth/DeleteNowPanel'
 import { Logo } from '@/components/common/Logo'
@@ -87,6 +88,7 @@ function Root() {
   useEffect(() => {
     async function loadProfile(userId: string) {
       void loadAISettings(userId).catch(() => {}) // this device's settings stay as they are
+      const listsRevision = paymentListsRevision()
       const { data } = await supabase
         .from('profiles')
         .select('*')
@@ -104,10 +106,15 @@ function Root() {
         if (!error) {
           const { data: fresh } = await supabase.from('profiles').select('*').eq('id', userId).single()
           queryClient.invalidateQueries({ queryKey: ['categories'] })
-          if (fresh) { setProfile(fresh as UserProfile); return }
+          if (fresh) {
+            setProfile(fresh as UserProfile)
+            applyAccountLists(fresh as UserProfile, listsRevision)
+            return
+          }
         }
       }
       setProfile(data as UserProfile)
+      applyAccountLists(data as UserProfile, listsRevision)
     }
 
     let cancelled = false

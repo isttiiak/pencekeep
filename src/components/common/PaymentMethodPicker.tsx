@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Check, X } from 'lucide-react'
 import { getMethodGroup } from '@/lib/constants'
 import type { PaymentMethod, Account } from '@/lib/constants'
-import { getMfsProviders, setMfsProviders, getBankAccounts, setBankAccounts } from '@/lib/paymentMethodPrefs'
+import { setMfsProviders, setBankAccounts, usePaymentLists } from '@/lib/paymentMethodPrefs'
 import {
   buildPaymentOptions, getBankMethod, setBankMethod, SOURCE_ICONS, sourceKey, toPaymentOption,
 } from '@/lib/paymentSource'
@@ -29,7 +29,7 @@ const BANK_METHODS: { value: BankMethod; label: string }[] = [
   { value: 'Bank Transfer', label: 'Transfer' },
 ]
 // Long lists fold after this many, but never to hide a single option
-const FOLD_AT = 8
+const FOLD_AT = 9
 
 const reveal = {
   initial: { opacity: 0, height: 0 },
@@ -44,8 +44,7 @@ export default function PaymentMethodPicker({
 }: PaymentMethodPickerProps) {
   const labelId = useId()
   const preset = REGION_PRESETS[regionForCurrency(getActiveCurrency())]
-  const [wallets, setWallets] = useState<string[]>(getMfsProviders)
-  const [banks, setBanks] = useState<string[]>(getBankAccounts)
+  const { wallets, banks } = usePaymentLists()
   const [initial] = useState({ method, account })
   const [showAll, setShowAll] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -84,11 +83,9 @@ export default function PaymentMethodPicker({
     const existing = options.find((o) => o.key === option.key)
     if (!existing) {
       if (newKind === 'wallet') {
-        const next = [...wallets, source.method]
-        setWallets(next); setMfsProviders(next)
+        setMfsProviders([...wallets, source.method])
       } else {
-        const next = [...banks, name]
-        setBanks(next); setBankAccounts(next)
+        setBankAccounts([...banks, name])
       }
     }
     pick(existing ?? option)

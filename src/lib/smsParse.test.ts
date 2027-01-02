@@ -67,4 +67,11 @@ describe('parsePaymentSms', () => {
     expect(parsePaymentSms('Spent 450 on Uber', ctx)).toBeNull()
     expect(parsePaymentSms('Your OTP is 123456 for Tk 500.00 payment. Balance will change.', ctx)).toBeNull()
   })
+
+  it('recognises City Bank, but not "city" inside other words', () => {
+    const bankAccounts = ['City Bank', 'Other']
+    const sms = (who: string, shop: string) => `Dear Customer, your ${who} A/C ***1234 has been debited by BDT 2,500.00 at ${shop} on 23-DEC-26. Avl balance BDT 10,000.00`
+    expect(draftOf(sms('City Bank', 'SHWAPNO'), { bankAccounts }).draft.account).toBe('City Bank')
+    expect(draftOf(sms('Pubali Bank', 'Electricity Bashundhara City'), { bankAccounts }).draft.account).toBeUndefined()
+  })
 })

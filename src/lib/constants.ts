@@ -55,6 +55,7 @@ export const ACCOUNTS = [
   'Prime Bank',
   'Islami Bank',
   'Dutch Bangla Bank',
+  'City Bank',
   'Other',
 ] as const
 export type Account = (typeof ACCOUNTS)[number]
@@ -64,7 +65,7 @@ export type Account = (typeof ACCOUNTS)[number]
 // as two separate custom entries. This is the single shared default list;
 // user customization (add/hide/reorder) is also shared via
 // lib/paymentMethodPrefs.ts's `getBankAccounts()`/`setBankAccounts()`.
-export const BANK_ACCOUNTS = ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'Other'] as Account[]
+export const BANK_ACCOUNTS = ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Other'] as Account[]
 
 // UI grouping: method group → specific methods + default accounts
 export const PAYMENT_METHOD_GROUPS = {

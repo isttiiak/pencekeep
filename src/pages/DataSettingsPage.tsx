@@ -8,10 +8,11 @@ import {
   useCategories, useCreateCategory, useUpdateCategory,
   useDeleteCategory, useRenameMainGroup, useDeleteMainGroup,
 } from '@/hooks/useCategories'
+import { existingGroupName, findSameCategory } from '@/lib/categories'
+import { useUIStore } from '@/stores/uiStore'
 import { useConfirmStore } from '@/stores/confirmStore'
 import {
-  getMfsProviders, setMfsProviders, resetMfsProviders,
-  getBankAccounts, setBankAccounts, resetBankAccounts,
+  setMfsProviders, resetMfsProviders, setBankAccounts, resetBankAccounts, usePaymentLists,
 } from '@/lib/paymentMethodPrefs'
 import { supabase } from '@/lib/supabase'
 import ErrorBanner from '@/components/common/ErrorBanner'
@@ -36,6 +37,7 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
   const { mutateAsync: renameGroup }= useRenameMainGroup()
   const { mutateAsync: deleteGroup }= useDeleteMainGroup()
   const confirm = useConfirmStore((s) => s.confirm)
+  const addToast = useUIStore((s) => s.addToast)
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [editingGroupName, setEditingGroupName] = useState<{ old: string; val: string } | null>(null)
@@ -89,10 +91,23 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
     } catch { /* DemoBlockedError already toasted; nothing else to undo here */ }
   }
 
+  function rejectSame(name: string, group: string, exceptId?: string): boolean {
+    const same = findSameCategory(categories, name, group, exceptId)
+    if (same) addToast({ type: 'error', message: `"${same.name}" is already in ${same.main_group}` })
+    return Boolean(same)
+  }
+
   async function saveSubEdit() {
     if (!editingSubcat) return
+    const name = editingSubcat.name.trim()
+    const group = existingGroupName(categories.filter((c) => c.id !== editingSubcat.id), editingSubcat.group)
+    if (!name || !group) {
+      addToast({ type: 'error', message: 'Enter a name and a group' })
+      return
+    }
+    if (rejectSame(name, group, editingSubcat.id)) return
     try {
-      await updateCat({ id: editingSubcat.id, name: editingSubcat.name.trim(), main_group: editingSubcat.group.trim() })
+      await updateCat({ id: editingSubcat.id, name, main_group: group })
       setEditingSubcat(null)
     } catch (err) {
       if (err instanceof DemoBlockedError) setEditingSubcat(null)
@@ -119,7 +134,7 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
 
   async function saveNewSub(group: string) {
     const name = newSubName.trim()
-    if (!name) return
+    if (!name || rejectSame(name, group)) return
     // Type is always inherited from the parent group — a sub-category can't
     // be a different type than the group it lives under.
     const groupCats = grouped.find(([g]) => g === group)?.[1] ?? []
@@ -135,11 +150,18 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
   async function saveNewGroup() {
     const name = newGroupName.trim()
     if (!name) return
+    const existing = existingGroupName(categories, name)
+    if (categories.some((c) => c.main_group === existing)) {
+      addToast({ type: 'error', message: `"${existing}" already exists. Use its + button to add to it.` })
+      return
+    }
     try {
       // Create a placeholder sub-category to establish the group
       await createCat({ name: `${name} (general)`, main_group: name, type: newGroupType, color_hex: null, is_default: false })
       setAddingGroup(false); setNewGroupName('')
       setExpanded((prev) => new Set([...prev, name]))
+      // Otherwise the filter could hide what was just added
+      if (typeFilter !== 'All' && typeFilter !== newGroupType) setTypeFilter('All')
     } catch (err) {
       if (err instanceof DemoBlockedError) { setAddingGroup(false); setNewGroupName('') }
     }
@@ -457,18 +479,13 @@ function EditableList({ items, onChange, onReset, placeholder, toDisplay = (v) =
 }
 
 function PaymentMethodsTab() {
-  const [mfsProviders, setMfsProvidersState] = useState<string[]>(getMfsProviders)
-  const [bankAccounts, setBankAccountsState] = useState<string[]>(getBankAccounts)
+  const { wallets: mfsProviders, banks: bankAccounts } = usePaymentLists()
 
-  function updateMfs(list: string[]) { setMfsProvidersState(list); setMfsProviders(list) }
-  function updateBank(list: string[]) { setBankAccountsState(list); setBankAccounts(list) }
-  function handleResetMfs() { resetMfsProviders(); setMfsProvidersState(getMfsProviders()) }
-  function handleResetBank() { resetBankAccounts(); setBankAccountsState(getBankAccounts()) }
   // Defaults follow the currency, but e.g. a Bangladeshi student abroad on USD
   // may still pay home through bKash — so either preset can be loaded by hand.
   function loadPreset(region: Region) {
-    updateMfs([...REGION_PRESETS[region].wallets])
-    updateBank([...REGION_PRESETS[region].bankAccounts])
+    setMfsProviders([...REGION_PRESETS[region].wallets])
+    setBankAccounts([...REGION_PRESETS[region].bankAccounts])
   }
   const preset = REGION_PRESETS[regionForCurrency(getActiveCurrency())]
 
@@ -512,8 +529,8 @@ function PaymentMethodsTab() {
         </div>
         <EditableList
           items={mfsProviders}
-          onChange={updateMfs}
-          onReset={handleResetMfs}
+          onChange={setMfsProviders}
+          onReset={resetMfsProviders}
           placeholder="Provider name…"
           toDisplay={formatPaymentMethod}
           toStored={(v) => (v.startsWith(WALLET_PREFIX) ? v : `${WALLET_PREFIX}${v}`)}
@@ -531,8 +548,8 @@ function PaymentMethodsTab() {
         </div>
         <EditableList
           items={bankAccounts}
-          onChange={updateBank}
-          onReset={handleResetBank}
+          onChange={setBankAccounts}
+          onReset={resetBankAccounts}
           placeholder="Account name…"
         />
       </div>

@@ -151,7 +151,7 @@ describe('PaymentMethodPicker', () => {
 
     expect(chip('H')).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByRole('button', { name: 'G' })).not.toBeInTheDocument()
-    await user.click(chip('3 more'))
+    await user.click(chip('2 more'))
     expect(chip('G')).toBeInTheDocument()
   })
 })

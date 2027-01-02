@@ -78,6 +78,8 @@ function findBankAccount(text: string, accounts: string[]): string | undefined {
   const lower = text.toLowerCase()
   return accounts.find((a) => {
     const name = a.toLowerCase().replace(/\b(bank|savings|current|account|main|other)\b/g, ' ').replace(/\s+/g, ' ').trim()
+    // "city" alone is also in "electricity" and "Bashundhara City"
+    if (name === 'city') return /\bcity\s*(?:bank|touch)\b/.test(lower)
     return name.length >= 3 && lower.includes(name)
   })
 }

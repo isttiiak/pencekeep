@@ -45,6 +45,9 @@ interface DemoState {
   balanceSettings: BalanceSettings
   savingsGoals: SavingsGoal[]
   savingsGoalEntries: SavingsGoalEntry[]
+  /** The user's own wallet and bank lists; missing = the defaults */
+  paymentLists: { wallets?: string[] | null; banks?: string[] | null }
+  setPaymentList: (kind: 'wallets' | 'banks', list: string[] | null) => void
   setSavings: (next: Partial<Pick<DemoState, 'savingsGoals' | 'savingsGoalEntries'>>) => void
   addBalanceMethodEntries: (entries: BalanceMethodEntry[]) => void
   removeBalanceMethodEntries: (ids: string[]) => void
@@ -471,6 +474,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   balanceSettings: { includeLedger: true, includeInvestments: false },
   savingsGoals: [],
   savingsGoalEntries: [],
+  paymentLists: {},
 
   addBalanceMethodEntries: (entries) => set((s) => ({ balanceMethodEntries: [...s.balanceMethodEntries, ...entries] })),
   removeBalanceMethodEntries: (ids) => set((s) => ({ balanceMethodEntries: s.balanceMethodEntries.filter((e) => !ids.includes(e.id)) })),
@@ -492,7 +496,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
 
   enterDemo: () => {
     const data = buildDemoData()
-    set({ isDemo: true, ...data })
+    set({ isDemo: true, paymentLists: {}, ...data })
   },
 
   exitDemo: () => set({
@@ -514,7 +518,10 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     balanceMethodEntries: [],
     savingsGoals: [],
     savingsGoalEntries: [],
+    paymentLists: {},
   }),
+
+  setPaymentList: (kind, list) => set((s) => ({ paymentLists: { ...s.paymentLists, [kind]: list } })),
 
   // Demo mode mutations operate strictly in memory — session changes remain
   // interactive and reset on exitDemo() or page reload.

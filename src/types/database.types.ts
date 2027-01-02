@@ -24,6 +24,10 @@ export interface UserProfile {
   // absent on databases that haven't run it
   balance_include_ledger?: boolean
   balance_include_investments?: boolean
+  // The user's own wallet and bank lists (046), null = the defaults; absent on
+  // databases that haven't run it. Read them through lib/paymentMethodPrefs.ts
+  payment_wallets?: string[] | null
+  payment_banks?: string[] | null
   // null = new account not yet onboarded (016_onboarding_region.sql); absent
   // on databases that haven't run 016, which the app treats as onboarded
   onboarded_at?: string | null
