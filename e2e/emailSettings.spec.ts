@@ -37,7 +37,7 @@ test('the link in an email opens the email switches, and they save', async ({ pa
   await expect(hide).toHaveAttribute('aria-pressed', 'true')
   await yearEnd.click()
   await expect(yearEnd).toHaveAttribute('aria-pressed', 'false')
-  expect(saved).toEqual({ email_hide_amounts: true, notify_year_end: false })
+  await expect.poll(() => saved).toEqual({ email_hide_amounts: true, notify_year_end: false })
 
   const day = page.getByLabel('Weekly email day')
   const time = page.getByLabel('Time for all summaries')
@@ -48,7 +48,7 @@ test('the link in an email opens the email switches, and they save', async ({ pa
   await expect(day).toHaveValue('0')
   await time.selectOption('8:29 AM')
   await expect(page.getByText('covers the 7 days up to Saturday')).toBeVisible()
-  expect(saved).toMatchObject({ summary_week_end: 0, summary_time: '08:29' })
+  await expect.poll(() => saved).toMatchObject({ summary_week_end: 0, summary_time: '08:29' })
 
   // A slow save shows the new choice at once, and says when it is done
   let release = () => {}
