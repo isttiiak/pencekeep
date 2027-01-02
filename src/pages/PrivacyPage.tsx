@@ -36,7 +36,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>Financial records you enter:</strong> Transactions, categories, budgets,
-              recurring rules, events, lent &amp; debt ledger entries, investments, your balance, receipt files,
+              recurring rules, events, lent &amp; debt ledger entries, investments, your balance, your Zakat settings if you save them, receipt files,
               and shared household records you choose to add.
             </li>
             <li>

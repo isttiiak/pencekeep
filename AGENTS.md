@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–051; the next free number is 052
+├── migrations/          ← 001–052; the next free number is 053
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -413,6 +413,10 @@ amount                 numeric(12,2)   -- above zero = set aside, below zero = t
 Money set aside stays in the total and is never an expense. "Free to spend" is the total minus the goals whose
 `completed_at` is null (`lib/goals.ts`). Net worth (`lib/netWorth.ts`) is not stored either; it counts lending and
 investments whatever the two balance switches say.
+
+#### `zakat_settings` (052)
+One row per user: `user_id` (primary key), `settings` jsonb, `updated_at`. `readZakatSettings()` in `lib/zakat.ts` checks the contents
+on every read. Scholars differ, so each rule stays a setting; don't change a default without a source in `lib/zakatReferences.ts`.
 
 #### `notifications` (024)
 In-app notifications (bell menu). Users can read their own and mark them read; rows are inserted

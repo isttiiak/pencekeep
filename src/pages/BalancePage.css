@@ -272,3 +272,26 @@
 .bal-stop:hover {
   color: var(--accent-coral);
 }
+.bal-zakat {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--accent-primary);
+  text-decoration: none;
+  transition: background 0.15s;
+}
+.bal-zakat:hover {
+  background: var(--bg-hover);
+}
+.bal-zakat span {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.bal-zakat strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}

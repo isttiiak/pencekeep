@@ -7,6 +7,7 @@ import { toPaymentOption } from '@/lib/paymentSource'
 import { round2 } from '@/lib/utils'
 import type { BalanceEntry, BalanceMethodEntry } from '@/types/balance.types'
 import type { SavingsGoal, SavingsGoalEntry } from '@/types/goal.types'
+import type { ZakatSettings } from '@/lib/zakat'
 import { formatEventDateRange, type EventSummary } from '@/lib/events'
 
 // xlsx (~400 KB) is dynamically imported inside each function that needs it,
@@ -212,6 +213,19 @@ export function buildGoalExportRows(goals: SavingsGoal[], entries: SavingsGoalEn
   }))
 }
 
+export function buildZakatExportRows(s: ZakatSettings) {
+  const { gold, lent, debts, investments, ...values } = s
+  const rows: { Setting: string; Value: string | number }[] = Object.entries(values)
+    .map(([name, value]) => ({ Setting: name, Value: typeof value === 'number' ? value : String(value ?? '') }))
+  gold.forEach((g, i) => rows.push({ Setting: `gold ${i + 1}`, Value: `${g.grams} g, ${g.karat} karat${g.worn ? ', worn' : ''}` }))
+  for (const [name, map] of Object.entries({ lent, debts, investments })) {
+    for (const [id, v] of Object.entries(map)) {
+      rows.push({ Setting: `${name} ${id}`, Value: typeof v === 'number' ? v : [v.how, v.amount].filter((x) => x !== undefined).join(' ') })
+    }
+  }
+  return rows.map(sanitizeRow)
+}
+
 export function buildGoalEntryExportRows(goals: SavingsGoal[], entries: SavingsGoalEntry[]) {
   const names = new Map(goals.map((g) => [g.id, g.name]))
   return [...entries]
@@ -232,6 +246,7 @@ export async function exportFullExcel(
   balanceEntries: BalanceEntry[] = [],
   balanceMethodEntries: BalanceMethodEntry[] = [],
   savings: { goals: SavingsGoal[]; entries: SavingsGoalEntry[] } | null = null,
+  zakat: ZakatSettings | null = null,
 ) {
   const XLSX = await import('xlsx')
   const wb = XLSX.utils.book_new()
@@ -350,6 +365,9 @@ export async function exportFullExcel(
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildGoalExportRows(savings.goals, savings.entries)), 'Savings Goals')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildGoalEntryExportRows(savings.goals, savings.entries)), 'Goal Entries')
   }
+
+  // Sheet 15: Zakat settings, only for people who saved them
+  if (zakat) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(buildZakatExportRows(zakat)), 'Zakat Settings')
 
   XLSX.writeFile(wb, `${filename}.xlsx`)
 }

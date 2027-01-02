@@ -21,6 +21,7 @@ import { useRecurringRules } from '@/hooks/useRecurring'
 import { usePersons } from '@/hooks/useLedger'
 import { useBalanceEntries, useBalanceMethodEntries } from '@/hooks/useBalance'
 import { useGoals } from '@/hooks/useGoals'
+import { useZakatSettings } from '@/hooks/useZakat'
 import { useInvestments } from '@/hooks/useInvestments'
 import { useConfirmStore } from '@/stores/confirmStore'
 import { useUIStore } from '@/stores/uiStore'
@@ -454,7 +455,8 @@ function ExportSection() {
   const { data: balanceMethods } = balanceMethodsQ
   const goalsQ = useGoals()
   const savings = goalsQ.rows
-  const hasError = goalsQ.isError || balanceEntriesQ.isError || balanceMethodsQ.isError || transactionsQ.isError || personsQ.isError || investmentsQ.isError || eventsQ.isError || budgetsQ.isError || recurringRulesQ.isError
+  const zakatQ = useZakatSettings()
+  const hasError = zakatQ.isError || goalsQ.isError || balanceEntriesQ.isError || balanceMethodsQ.isError || transactionsQ.isError || personsQ.isError || investmentsQ.isError || eventsQ.isError || budgetsQ.isError || recurringRulesQ.isError
   const retryAll = () => {
     transactionsQ.refetch()
     personsQ.refetch()
@@ -465,6 +467,7 @@ function ExportSection() {
     balanceEntriesQ.refetch()
     balanceMethodsQ.refetch()
     goalsQ.refetch()
+    void zakatQ.refetch()
   }
 
   // Reuses the same range useExpenses() already defaults to internally above —
@@ -536,6 +539,7 @@ function ExportSection() {
                 balanceEntries ?? [],
                 balanceMethods ?? [],
                 savings,
+                zakatQ.data?.settings,
               )}
             >
               Download Full Excel
@@ -1414,6 +1418,7 @@ function DangerSection() {
   const { data: balanceEntries } = useBalanceEntries()
   const { data: balanceMethods } = useBalanceMethodEntries()
   const { rows: savings } = useGoals()
+  const { data: zakat } = useZakatSettings()
   const confirm                     = useConfirmStore((s) => s.confirm)
   const addToast                    = useUIStore((s) => s.addToast)
   const qc                          = useQueryClient()
@@ -1580,6 +1585,7 @@ function DangerSection() {
                   balanceEntries ?? [],
                   balanceMethods ?? [],
                   savings,
+                  zakat?.settings,
                 )}
               >
                 <Download size={13} /> Export Full Backup (Excel)

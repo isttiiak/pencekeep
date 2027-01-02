@@ -33,6 +33,7 @@ const ResetPasswordPage    = lazyRouteComponent(() => import('@/pages/auth/Reset
 const ConfirmEmailPage     = lazyRouteComponent(() => import('@/pages/auth/ConfirmEmailPage'))
 const DashboardPage        = lazyRouteComponent(() => import('@/pages/DashboardPage'))
 const ExpensesPage         = lazyRouteComponent(() => import('@/pages/ExpensesPage'))
+const ZakatPage            = lazyRouteComponent(() => import('@/pages/ZakatPage'))
 const BalancePage          = lazyRouteComponent(() => import('@/pages/BalancePage'))
 const EventsPage           = lazyRouteComponent(() => import('@/pages/EventsPage'))
 const EventDetailPage      = lazyRouteComponent(() => import('@/pages/EventDetailPage'))
@@ -482,6 +483,7 @@ const appRoute = createRoute({
 const dashboardRoute      = createRoute({ getParentRoute: () => appRoute, path: '/dashboard',         component: DashboardPage })
 const expensesRoute       = createRoute({ getParentRoute: () => appRoute, path: '/expenses',          component: ExpensesPage })
 const balanceRoute        = createRoute({ getParentRoute: () => appRoute, path: '/balance',           component: BalancePage })
+const zakatRoute          = createRoute({ getParentRoute: () => appRoute, path: '/zakat',             component: ZakatPage })
 const eventsRoute         = createRoute({ getParentRoute: () => appRoute, path: '/events',            component: EventsPage })
 const eventDetailRoute    = createRoute({ getParentRoute: () => appRoute, path: '/events/$eventId',   component: EventDetailPage })
 const ledgerRoute         = createRoute({ getParentRoute: () => appRoute, path: '/ledger',            component: LedgerPage })
@@ -513,6 +515,7 @@ const routeTree = rootRoute.addChildren([
     dashboardRoute,
     expensesRoute,
     balanceRoute,
+    zakatRoute,
     eventsRoute,
     eventDetailRoute,
     ledgerRoute,

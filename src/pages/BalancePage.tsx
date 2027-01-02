@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
 import {
-  ArrowDownLeft, ArrowRightLeft, ArrowUpRight, Flag, Home, PiggyBank, Plus, RefreshCw, TrendingUp, Users, Wallet,
+  ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronRight, Flag, HandHeart, Home, PiggyBank, Plus, RefreshCw, TrendingUp, Users, Wallet,
 } from 'lucide-react'
 import AnimatedNumber from '@/components/common/AnimatedNumber'
 import BalanceForm, { type BalanceFormMode } from '@/components/balance/BalanceForm'
@@ -83,6 +84,14 @@ export default function BalancePage() {
 
   const setsCount = entries.filter((e) => e.kind === 'set').length
 
+  const zakatLink = (
+    <Link to="/zakat" className="bal-card bal-zakat">
+      <HandHeart size={20} aria-hidden="true" />
+      <span><strong>Zakat calculator</strong>Work out what is due, with your own prices and rules.</span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </Link>
+  )
+
   return (
     <motion.div variants={fadeUp} initial="initial" animate="animate" className="bal-page">
       <div className="bal-header">
@@ -141,6 +150,7 @@ export default function BalancePage() {
           {split && <MethodSplitCard split={split} methodEntries={methodEntries} />}
           {goals && <GoalsCard goals={goals} free={free} />}
           <NetWorthCard balance={summary.balance} settings={settings} />
+          {zakatLink}
 
           <section className="bal-card">
             <h2 className="bal-card-title">What counts</h2>
@@ -250,6 +260,8 @@ export default function BalancePage() {
           <button type="button" className="bal-stop" onClick={stopTracking}>Stop tracking my balance</button>
         </>
       )}
+
+      {!isLoading && !summary && zakatLink}
 
       {/* Goals work without a balance too, only without "Free to spend" */}
       {!isLoading && !summary && goals && <GoalsCard goals={goals} free={null} />}

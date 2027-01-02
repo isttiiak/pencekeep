@@ -2,6 +2,7 @@ export const PROTECTED_PREFIXES = [
   '/dashboard',
   '/expenses',
   '/balance',
+  '/zakat',
   '/events',
   '/ledger',
   '/analytics',

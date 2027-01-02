@@ -14,6 +14,7 @@ import type {
 import type { AppNotification } from '@/types/notification.types'
 import type { BalanceEntry, BalanceMethodEntry, BalanceSettings } from '@/types/balance.types'
 import type { SavingsGoal, SavingsGoalEntry } from '@/types/goal.types'
+import type { ZakatSettings } from '@/lib/zakat'
 import {
   DEMO_ARCHIVED_HOUSEHOLD, DEMO_HOUSEHOLD, DEMO_MEMBER_ID, DEMO_NOTIFICATIONS,
   makeDefaultCategories, makeDefaultPaymentMethods,
@@ -46,6 +47,8 @@ interface DemoState {
   savingsGoals: SavingsGoal[]
   savingsGoalEntries: SavingsGoalEntry[]
   /** The user's own wallet and bank lists; missing = the defaults */
+  zakatSettings: ZakatSettings | null
+  setZakatSettings: (settings: ZakatSettings | null) => void
   paymentLists: { wallets?: string[] | null; banks?: string[] | null; hidden?: string[] | null }
   setPaymentList: (kind: 'wallets' | 'banks' | 'hidden', list: string[] | null) => void
   setSavings: (next: Partial<Pick<DemoState, 'savingsGoals' | 'savingsGoalEntries'>>) => void
@@ -475,6 +478,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   balanceSettings: { includeLedger: true, includeInvestments: false },
   savingsGoals: [],
   savingsGoalEntries: [],
+  zakatSettings: null,
   paymentLists: {},
 
   addBalanceMethodEntries: (entries) => set((s) => ({ balanceMethodEntries: [...s.balanceMethodEntries, ...entries] })),
@@ -497,7 +501,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
 
   enterDemo: () => {
     const data = buildDemoData()
-    set({ isDemo: true, paymentLists: {}, ...data })
+    set({ isDemo: true, paymentLists: {}, zakatSettings: null, ...data })
   },
 
   exitDemo: () => set({
@@ -520,8 +524,10 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     savingsGoals: [],
     savingsGoalEntries: [],
     paymentLists: {},
+    zakatSettings: null,
   }),
 
+  setZakatSettings: (zakatSettings) => set({ zakatSettings }),
   setPaymentList: (kind, list) => set((s) => ({ paymentLists: { ...s.paymentLists, [kind]: list } })),
 
   // Demo mode mutations operate strictly in memory — session changes remain
