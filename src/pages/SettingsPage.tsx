@@ -1657,7 +1657,7 @@ export default function SettingsPage() {
           <div style={{ flex: '1 1 260px', minWidth: 0 }}>
             <h2 className="settings-section-title">⚙️ Data Preferences</h2>
             <p className="settings-section-desc">
-              Manage your categories (main groups & sub-categories), payment methods, and bank accounts.
+              Your currency, categories, wallets and bank accounts.
             </p>
           </div>
           <button

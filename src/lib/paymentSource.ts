@@ -1,6 +1,6 @@
 import { getMethodGroup } from '@/lib/constants'
 import { formatPaymentMethod, formatPaymentMeta } from '@/lib/region'
-import { getMfsProviders } from '@/lib/paymentMethodPrefs'
+import { getAllMfsProviders } from '@/lib/paymentMethodPrefs'
 
 // Where money was paid from or received in. The picker shows one list (Cash,
 // each wallet, each bank), but entries still store two fields:
@@ -91,7 +91,7 @@ export function getLastPaymentSource(): { method: string; account: string } {
   const account = localStorage.getItem(LS_ACCOUNT) ?? ''
   // The two keys used to be saved separately, so a bank payment could be left
   // paired with "Cash" or a wallet from an earlier entry.
-  const notABank = ['cash', ...getMfsProviders().map((m) => norm(formatPaymentMethod(m)))]
+  const notABank = ['cash', ...getAllMfsProviders().map((m) => norm(formatPaymentMethod(m)))]
   return { method, account: notABank.includes(norm(account)) ? '' : account }
 }
 

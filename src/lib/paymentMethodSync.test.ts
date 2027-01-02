@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getBankAccounts, getMfsProviders, resetBankAccounts, setBankAccounts, setMfsProviders } from './paymentMethodPrefs'
+import {
+  getBankAccounts, getMfsProviders, hidePaymentOption, restoreDefaultOptions, setBankAccounts, setMfsProviders, showPaymentOption,
+} from './paymentMethodPrefs'
 import { applyAccountLists, mergeLists, paymentListsRevision } from './paymentMethodSync'
 import { clearLocalUserData } from './utils'
 import { useAuthStore } from '@/stores/authStore'
@@ -115,9 +117,38 @@ describe('payment lists and the account', () => {
     release()
     await settle()
     expect(server.sent.map((v) => v.payment_banks)).toEqual([['A'], ['A', 'B', 'C']])
-    resetBankAccounts()
+    setBankAccounts(['City Bank'])
+    restoreDefaultOptions('banks')
     await settle()
     expect(server.row.payment_banks).toBeNull()
+  })
+
+  it('keeps hidden options with the account', async () => {
+    server.row.payment_hidden = null
+    await load()
+    hidePaymentOption('City Bank')
+    await settle()
+    expect(server.sent).toEqual([{ payment_hidden: ['City Bank'] }])
+    signOut()
+    await load()
+    expect(getBankAccounts()).not.toContain('City Bank')
+    showPaymentOption('City Bank')
+    await settle()
+    expect(server.row.payment_hidden).toBeNull()
+  })
+
+  it('hides on the device without migration 051, and uploads once it has run', async () => {
+    await load()
+    hidePaymentOption('City Bank')
+    setBankAccounts([...getBankAccounts(), 'Trust Bank'])
+    await settle()
+    expect(server.sent).toHaveLength(1)
+    expect(server.sent[0]).not.toHaveProperty('payment_hidden')
+    await load()
+    expect(getBankAccounts()).not.toContain('City Bank')
+    server.row.payment_hidden = null
+    await load()
+    expect(server.row.payment_hidden).toEqual(['City Bank'])
   })
 
   it('ignores a profile requested before the last change', async () => {

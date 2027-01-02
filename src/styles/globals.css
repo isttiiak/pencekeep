@@ -486,8 +486,6 @@ svg[style*="vertical-align"] {
   .import-template-link,
   .budget-rollover-chip,
   .edp-sort-chip,
-  .dsc-expand-btn,
-  .dsc-reset-link,
   .hh-close,
   .notif-close-btn,
   .fcp-close,
@@ -516,8 +514,6 @@ svg[style*="vertical-align"] {
   .import-template-link::after,
   .budget-rollover-chip::after,
   .edp-sort-chip::after,
-  .dsc-expand-btn::after,
-  .dsc-reset-link::after,
   .hh-close::after,
   .notif-close-btn::after,
   .fcp-close::after,
@@ -537,18 +533,12 @@ svg[style*="vertical-align"] {
     position: absolute;
     inset: -8px -4px;
   }
-  html .dsc-expand-btn::after,
   html .auth-toggle-password::after {
     inset: -10px;
   }
-  html .dsc-icon-btn,
   html .edp-cat-chip-btn {
     width: 32px;
     height: 32px;
-  }
-  html .dsc-reorder-btn {
-    width: 30px;
-    height: 24px;
   }
   html .expense-action-btn,
   html .idp-row-edit-btn {

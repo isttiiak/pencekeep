@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -9,7 +10,6 @@ import { useAuthStore } from '@/stores/authStore'
 import { useDemoStore } from '@/stores/demoStore'
 import { fadeUp, staggerContainer, staggerItem } from '@/lib/animations'
 import { cn, isSafeHttpUrl } from '@/lib/utils'
-import { CURRENCIES } from '@/lib/constants'
 import './ProfilePage.css'
 
 // Every IANA zone the browser knows, falling back to a short list on old ones
@@ -24,7 +24,6 @@ const TIMEZONES: string[] = (() => {
 const schema = z.object({
   full_name:  z.string().min(2, 'Name must be at least 2 characters'),
   avatar_url: z.string().optional().refine((v) => !v || isSafeHttpUrl(v), 'Enter a valid http(s) URL'),
-  currency:   z.string().min(1),
   timezone:   z.string().min(1),
 })
 type FormValues = z.infer<typeof schema>
@@ -41,7 +40,6 @@ export default function ProfilePage() {
     defaultValues: {
       full_name:  profile?.full_name ?? '',
       avatar_url: profile?.avatar_url ?? '',
-      currency:   profile?.currency ?? 'BDT',
       timezone:   profile?.timezone ?? 'Asia/Dhaka',
     },
   })
@@ -57,7 +55,6 @@ export default function ProfilePage() {
     reset({
       full_name:  profile.full_name ?? '',
       avatar_url: profile.avatar_url ?? '',
-      currency:   profile.currency ?? 'BDT',
       timezone:   profile.timezone ?? 'Asia/Dhaka',
     })
   }, [profile, reset])
@@ -75,7 +72,6 @@ export default function ProfilePage() {
       .update({
         full_name:  values.full_name,
         avatar_url: values.avatar_url || null,
-        currency:   values.currency,
         timezone:   values.timezone,
       })
       .eq('id', profile!.id)
@@ -176,20 +172,16 @@ export default function ProfilePage() {
             {errors.avatar_url && <p className="profilepage-pf-error">{errors.avatar_url.message}</p>}
           </motion.div>
 
-          <motion.div className="profilepage-pf-row" variants={staggerItem}>
-            <div className="profilepage-pf-field">
-              <label className="profilepage-pf-label">Currency</label>
-              <select {...register('currency')} aria-label="Currency" className="profilepage-pf-select" disabled={isDemo}>
-                {Array.from(new Set([watch('currency'), ...CURRENCIES])).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div className="profilepage-pf-field">
+          <motion.div className="profilepage-pf-field" variants={staggerItem}>
               <label className="profilepage-pf-label">Timezone</label>
               <select {...register('timezone')} aria-label="Timezone" className="profilepage-pf-select" disabled={isDemo}>
                 {Array.from(new Set([watch('timezone'), ...TIMEZONES])).map((tz) => <option key={tz} value={tz}>{tz}</option>)}
               </select>
-            </div>
           </motion.div>
+
+          <motion.p className="profilepage-pf-moved" variants={staggerItem}>
+            Currency is now in <Link to="/settings/data">Data Preferences</Link>, with your payment options.
+          </motion.p>
 
           {!isDemo && (
             <motion.div className="profilepage-pf-actions" variants={staggerItem}>

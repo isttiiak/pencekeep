@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { profile, session, signIn, user } from './fakeAccount'
 
 test('an added bank and category are still there after signing out and in', async ({ page }) => {
-  const saved: Record<string, unknown> = { payment_wallets: null, payment_banks: null }
+  const saved: Record<string, unknown> = { payment_wallets: null, payment_banks: null, payment_hidden: null }
   const categories: Record<string, unknown>[] = [
     { id: 'c1', user_id: user.id, name: 'Groceries', main_group: 'Food', type: 'Expense', color_hex: null, is_default: true, event_id: null },
   ]
@@ -48,6 +48,22 @@ test('an added bank and category are still there after signing out and in', asyn
   await expect.poll(() => saved.payment_banks).toContain('Trust Bank')
   expect(saved.payment_wallets).toBeNull()
 
+  await page.getByRole('button', { name: 'Hide Nagad' }).click()
+  await expect(page.getByRole('button', { name: 'Show Nagad' })).toBeVisible()
+  await expect.poll(() => saved.payment_hidden).toEqual(['MFS - Nagad'])
+
+  // Another currency brings that country's options and keeps the added bank
+  await page.getByLabel('Currency', { exact: true }).selectOption('SEK')
+  await expect(page.getByText('Amounts are not converted.')).toBeVisible()
+  await page.getByRole('button', { name: 'Change to SEK' }).click()
+  await expect(page.getByText('Swish', { exact: true })).toBeVisible()
+  await expect(page.getByText('City Bank', { exact: true })).toBeHidden()
+  await expect(page.getByText('Trust Bank', { exact: true })).toBeVisible()
+  expect(saved.currency).toBe('SEK')
+  await page.getByLabel('Currency', { exact: true }).selectOption('BDT')
+  await page.getByRole('button', { name: 'Change to BDT' }).click()
+  await expect(page.getByText('City Bank', { exact: true })).toBeVisible()
+
   await page.getByRole('button', { name: /sign out/i }).first().click()
   await page.waitForURL('**/login')
   expect(await page.evaluate(() => localStorage.getItem('pencekeep_account_list'))).toBeNull()
@@ -60,4 +76,7 @@ test('an added bank and category are still there after signing out and in', asyn
   await openMethods()
   await expect(page.getByText('Trust Bank', { exact: true })).toBeVisible()
   await expect(page.getByText('City Bank', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show Nagad' })).toBeVisible()
+  await page.getByRole('button', { name: 'Restore defaults' }).first().click()
+  await expect(page.getByRole('button', { name: 'Hide Nagad' })).toBeVisible()
 })

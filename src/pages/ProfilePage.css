@@ -180,18 +180,10 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.profilepage-pf-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
 @media (max-width: 480px) {
   .profile-avatar-card,
   .profile-form-card {
     padding: 16px;
-  }
-  .profilepage-pf-row {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -228,4 +220,15 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+.profilepage-pf-moved {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.profilepage-pf-moved a {
+  color: var(--accent-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

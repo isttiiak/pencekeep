@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–050; the next free number is 051
+├── migrations/          ← 001–051; the next free number is 052
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -193,6 +193,7 @@ onboarded_at           timestamptz                     -- 016; set by the comple
 balance_include_ledger       boolean NOT NULL DEFAULT true    -- 034; what the total balance counts
 balance_include_investments  boolean NOT NULL DEFAULT false   -- 034
 payment_wallets, payment_banks  text[]           -- 046; the user's own lists, NULL = defaults for the currency
+payment_hidden         text[]                          -- 051; options that stay in those lists but aren't offered
 ```
 
 #### `categories`
@@ -576,7 +577,8 @@ The values live in `lib/constants.ts` and `lib/region.ts`; read them there. What
 - **Merging categories** goes through `merge_categories()` (048), never a client-side loop. Show a category with `categoryLabel()`.
 - **Payment methods, accounts and relationships are free text** since migration 013: users add their
   own. Never assume a value is in `PAYMENT_METHODS`/`ACCOUNTS`/`RELATIONSHIPS`.
-- **Wallet and bank lists belong to the account** (046). Read and change them only through `lib/paymentMethodPrefs.ts`;
+- **Wallet and bank lists belong to the account** (046). Read and change them only through `lib/paymentMethodPrefs.ts` (a country's own
+  option is hidden, never deleted; the currency is set in Data Preferences);
   `lib/paymentMethodSync.ts` saves them. Sign-out clears every `pencekeep_` key, so nothing a user made may live only there.
 - Mobile wallets are stored as `MFS - <name>` in every region. Display them with
   `formatPaymentMethod()`, and group them with `getMethodGroup()`.

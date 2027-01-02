@@ -128,6 +128,8 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
 - [x] **3.22 Tidy categories.** Merge several into one, no more "(general)", most used first in the picker. Needs migration `048`.
 - [x] **3.23 Lists by country.** Payment options for 13 currencies and starting categories that fit the country, also in
       households. Needs migration `050`; `049` only tidies grants.
+- [x] **3.24 Hide payment options.** Hide and show instead of delete, a safe restore, bigger buttons, and the currency in Data
+      Preferences. Needs migration `051`.
 
 ### Later
 

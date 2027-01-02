@@ -21,7 +21,7 @@ import AnimatedNumber from '@/components/common/AnimatedNumber'
 import MonthPicker from '@/components/common/MonthPicker'
 import SearchToggle from '@/components/common/SearchToggle'
 import type { Transaction, TransactionFilters } from '@/types/expense.types'
-import { getMfsProviders } from '@/lib/paymentMethodPrefs'
+import { getAllMfsProviders } from '@/lib/paymentMethodPrefs'
 import { formatPaymentMethod } from '@/lib/region'
 import { formatCurrency, round2, toISODateString } from '@/lib/utils'
 import { fadeUp, staggerContainer, staggerItem } from '@/lib/animations'
@@ -71,7 +71,7 @@ export default function ExpensesPage() {
   // The user's own wallet list (region preset or customised), refreshed when panels/forms open or close
   const methodRefreshKey = `${filterOpen}-${addOpen}-${Boolean(editingTxn)}`
   const methodChoices = useMemo(
-    () => (methodRefreshKey ? ['All', 'Cash', ...getMfsProviders(), 'Card', 'Bank Transfer'] : []),
+    () => (methodRefreshKey ? ['All', 'Cash', ...getAllMfsProviders(), 'Card', 'Bank Transfer'] : []),
     [methodRefreshKey],
   )
 

@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ArrowLeft, Plus, Edit2, Check, X, Trash2, ChevronDown, ChevronUp, ChevronRight, Merge
+  ArrowLeft, ArrowDown, ArrowUp, Plus, Edit2, Check, X, Trash2, ChevronDown, ChevronRight, Eye, EyeOff, Merge, RotateCcw,
+  type LucideIcon,
 } from 'lucide-react'
 import {
   useCategories, useCreateCategory, useUpdateCategory,
@@ -10,9 +11,11 @@ import {
 } from '@/hooks/useCategories'
 import { categoryLabel, existingGroupName, findSameCategory, missingCategories } from '@/lib/categories'
 import { useUIStore } from '@/stores/uiStore'
+import { useAuthStore } from '@/stores/authStore'
 import { useConfirmStore } from '@/stores/confirmStore'
 import {
-  setMfsProviders, resetMfsProviders, setBankAccounts, resetBankAccounts, usePaymentLists,
+  addCountryOptions, addPaymentOption, hidePaymentOption, isDefaultOption, rememberPaymentLists, removePaymentOption,
+  renamePaymentOption, restoreDefaultOptions, setPaymentOptions, showPaymentOption, usePaymentSettings, type PaymentOptionKind,
 } from '@/lib/paymentMethodPrefs'
 import { supabase } from '@/lib/supabase'
 import ErrorBanner from '@/components/common/ErrorBanner'
@@ -20,14 +23,32 @@ import SelectDropdown from '@/components/common/SelectDropdown'
 import { fadeUp } from '@/lib/animations'
 import { DemoBlockedError } from '@/hooks/useDemoGuard'
 import { ALL_PRESETS, presetForCurrency, formatPaymentMethod, WALLET_PREFIX } from '@/lib/region'
-import { getActiveCurrency } from '@/lib/utils'
+import { cn, getActiveCurrency } from '@/lib/utils'
 import { useIsExpensesOnly } from '@/hooks/useTrackingMode'
 import type { Category } from '@/types/expense.types'
+import CurrencyCard from '@/components/common/CurrencyCard'
 import MergeCategoriesModal from '@/components/expenses/MergeCategoriesModal'
 import './DataSettingsPage.css'
 
 type DSTab = 'categories' | 'methods'
 type TypeFilter = 'All' | 'Expense' | 'Income'
+
+interface RowButtonProps {
+  icon: LucideIcon
+  text: string
+  label: string // also names the row, for screen readers
+  onClick: () => void
+  tone?: 'ok' | 'del'
+  disabled?: boolean
+}
+
+function RowButton({ icon: Icon, text, label, onClick, tone, disabled }: RowButtonProps) {
+  return (
+    <button type="button" className={cn('dsc-btn', tone && `dsc-btn-${tone}`)} aria-label={label} disabled={disabled} onClick={onClick}>
+      <Icon size={16} aria-hidden="true" /> {text}
+    </button>
+  )
+}
 
 // ── Categories tab — unified tree view ───────────────────────────────────────
 function CategoriesTab({ categories }: { categories: Category[] }) {
@@ -204,8 +225,8 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
                 <option value="Expense">Expense</option>
                 {!isExpensesOnly && <option value="Income">Income</option>}
               </select>
-              <button className="dsc-icon-btn dsc-ok" aria-label="Save main category" onClick={saveNewGroup} disabled={!newGroupName.trim()}><Check size={13} /></button>
-              <button className="dsc-icon-btn" aria-label="Cancel adding main category" onClick={() => setAddingGroup(false)}><X size={13} /></button>
+              <RowButton icon={Check} text="Save" label="Save main category" tone="ok" onClick={saveNewGroup} disabled={!newGroupName.trim()} />
+              <RowButton icon={X} text="Cancel" label="Cancel adding main category" onClick={() => setAddingGroup(false)} />
             </motion.div>
           ) : (
             <button className="dsc-add-group-btn" style={{ flex: 1 }} onClick={() => setAddingGroup(true)}>
@@ -256,15 +277,16 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
         const groupType = cats[0]?.type ?? 'Expense'
 
         return (
-          <div key={group} className="dsc-group-card">
+          <div key={group} className={cn('dsc-group-card', isOpen && 'dsc-group-open')}>
             {/* Group header */}
             <div className="dsc-group-header">
               <button type="button" className="dsc-expand-btn" onClick={() => toggleExpand(group)}
                 aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${group}`} aria-expanded={isOpen}>
-                {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                {!isEditingGroup && <span className="dsc-group-name">{group}</span>}
               </button>
 
-              {isEditingGroup ? (
+              {isEditingGroup && (
                 <input
                   className="dsc-inline-input dsc-group-input"
                   value={editingGroupName.val}
@@ -272,8 +294,6 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
                   onKeyDown={(e) => e.key === 'Enter' && saveGroupRename()}
                   autoFocus
                 />
-              ) : (
-                <span className="dsc-group-name">{group}</span>
               )}
 
               <span className={`dsc-group-type-tag dsc-type-tag-${groupType.toLowerCase()}`}>{groupType}</span>
@@ -282,23 +302,16 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
               <div className="dsc-group-actions">
                 {isEditingGroup ? (
                   <>
-                    <button className="dsc-icon-btn dsc-ok" aria-label="Save group name" onClick={saveGroupRename}><Check size={13} /></button>
-                    <button className="dsc-icon-btn" aria-label="Cancel group rename" onClick={() => setEditingGroupName(null)}><X size={13} /></button>
+                    <RowButton icon={Check} text="Save" label="Save group name" tone="ok" onClick={saveGroupRename} />
+                    <RowButton icon={X} text="Cancel" label="Cancel group rename" onClick={() => setEditingGroupName(null)} />
                   </>
                 ) : (
                   <>
-                    <button className="dsc-icon-btn" title="Rename group" aria-label={`Rename ${group}`}
-                      onClick={() => { setEditingGroupName({ old: group, val: group }); setExpanded((p) => new Set([...p, group])) }}>
-                      <Edit2 size={13} />
-                    </button>
-                    <button className="dsc-icon-btn dsc-add-sub" title="Add sub-category" aria-label={`Add sub-category to ${group}`}
-                      onClick={() => { setAddingSubTo(isAddingSub ? null : group); setNewSubName(''); setExpanded((p) => new Set([...p, group])) }}>
-                      <Plus size={13} />
-                    </button>
-                    <button className="dsc-icon-btn dsc-del" title="Delete entire group" aria-label={`Delete ${group}`}
-                      onClick={() => handleDeleteGroup(group, cats.length)}>
-                      <Trash2 size={13} />
-                    </button>
+                    <RowButton icon={Edit2} text="Rename" label={`Rename ${group}`}
+                      onClick={() => { setEditingGroupName({ old: group, val: group }); setExpanded((p) => new Set([...p, group])) }} />
+                    <RowButton icon={Plus} text="Add" label={`Add sub-category to ${group}`}
+                      onClick={() => { setAddingSubTo(isAddingSub ? null : group); setNewSubName(''); setExpanded((p) => new Set([...p, group])) }} />
+                    <RowButton icon={Trash2} text="Delete" label={`Delete ${group}`} tone="del" onClick={() => handleDeleteGroup(group, cats.length)} />
                   </>
                 )}
               </div>
@@ -347,20 +360,14 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
                           <div className="dsc-sub-actions">
                             {isEditingSub ? (
                               <>
-                                <button className="dsc-icon-btn dsc-ok" aria-label="Save category" onClick={saveSubEdit}><Check size={12} /></button>
-                                <button className="dsc-icon-btn" aria-label="Cancel category edit" onClick={() => setEditingSubcat(null)}><X size={12} /></button>
+                                <RowButton icon={Check} text="Save" label="Save category" tone="ok" onClick={saveSubEdit} />
+                                <RowButton icon={X} text="Cancel" label="Cancel category edit" onClick={() => setEditingSubcat(null)} />
                               </>
                             ) : (
                               <>
-                                <button className="dsc-icon-btn" aria-label={`Edit ${cat.name}`} onClick={() => setEditingSubcat({ id: cat.id, name: cat.name, group: cat.main_group })} title="Edit">
-                                  <Edit2 size={12} />
-                                </button>
-                                <button className="dsc-icon-btn" aria-label={`Merge ${cat.name} into another category`} onClick={() => setMerging(cat)} title="Merge into…">
-                                  <Merge size={12} />
-                                </button>
-                                <button className="dsc-icon-btn dsc-del" aria-label={`Delete ${cat.name}`} onClick={() => handleDeleteSubcat(cat)} title="Delete">
-                                  <Trash2 size={12} />
-                                </button>
+                                <RowButton icon={Edit2} text="Edit" label={`Edit ${cat.name}`} onClick={() => setEditingSubcat({ id: cat.id, name: cat.name, group: cat.main_group })} />
+                                <RowButton icon={Merge} text="Merge" label={`Merge ${cat.name} into another category`} onClick={() => setMerging(cat)} />
+                                <RowButton icon={Trash2} text="Delete" label={`Delete ${cat.name}`} tone="del" onClick={() => handleDeleteSubcat(cat)} />
                               </>
                             )}
                           </div>
@@ -381,9 +388,8 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
                             onKeyDown={(e) => e.key === 'Enter' && saveNewSub(group)} autoFocus
                           />
                           <span className={`dsc-group-type-tag dsc-type-tag-${groupType.toLowerCase()}`}>{groupType}</span>
-                          <button className="dsc-icon-btn dsc-ok" aria-label="Save sub-category" onClick={() => saveNewSub(group)}
-                            disabled={!newSubName.trim()}><Check size={12} /></button>
-                          <button className="dsc-icon-btn" aria-label="Cancel adding sub-category" onClick={() => setAddingSubTo(null)}><X size={12} /></button>
+                          <RowButton icon={Check} text="Save" label="Save sub-category" tone="ok" onClick={() => saveNewSub(group)} disabled={!newSubName.trim()} />
+                          <RowButton icon={X} text="Cancel" label="Cancel adding sub-category" onClick={() => setAddingSubTo(null)} />
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -403,105 +409,97 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
 }
 
 // ── Payment Methods tab ──────────────────────────────────────────────────────
-// Cash is fixed (the picker never lets it vary). MFS providers and bank
-// accounts are both fully user-customizable: reorder, rename, remove, add,
-// or reset to defaults — built-ins aren't a protected subset, they're just
-// the starting list. Card and Bank Transfer share ONE bank-accounts list
-// (see lib/paymentMethodPrefs.ts) since they were previously two separate
-// but identical account lists — merging removes duplicate upkeep without
-// losing the Card-vs-Bank-Transfer distinction itself (that's a different
-// field, `payment_method`, unaffected by this).
+// Cash is fixed. Wallets and banks can be reordered, renamed and hidden, and the
+// user can add their own. The country's own options can't be deleted, only
+// hidden; an option the user added can be both. Card and Bank Transfer share the
+// bank list (see lib/paymentMethodPrefs.ts).
 
-interface EditableListProps {
-  items: string[]
-  onChange: (items: string[]) => void
-  onReset: () => void
-  placeholder: string
-  toDisplay?: (raw: string) => string
-  toStored?: (display: string) => string
+/** Makes the change, and offers to put the lists back. */
+function changeWithUndo(message: string, change: () => void) {
+  const undo = rememberPaymentLists()
+  change()
+  useUIStore.getState().addToast({ type: 'success', message, duration: 6000, action: { label: 'Undo', onClick: undo } })
 }
 
-function EditableList({ items, onChange, onReset, placeholder, toDisplay = (v) => v, toStored = (v) => v }: EditableListProps) {
-  const [adding, setAdding] = useState(false)
-  const [newVal, setNewVal] = useState('')
-  const [editingIdx, setEditingIdx] = useState<number | null>(null)
-  const [editVal, setEditVal] = useState('')
+interface OptionListProps {
+  kind: PaymentOptionKind
+  items: string[]
+  isHidden: (name: string) => boolean
+  country: string
+  placeholder: string
+}
+
+function OptionList({ kind, items, isHidden, country, placeholder }: OptionListProps) {
+  const addToast = useUIStore((s) => s.addToast)
+  const [newVal, setNewVal] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ name: string; val: string } | null>(null)
+  const toStored = (v: string) => (kind === 'wallets' ? `${WALLET_PREFIX}${v}` : v)
 
   function move(i: number, dir: -1 | 1) {
-    const j = i + dir
-    if (j < 0 || j >= items.length) return
     const next = [...items]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    onChange(next)
-  }
-  function removeAt(i: number) {
-    onChange(items.filter((_, idx) => idx !== i))
-  }
-  function startEdit(i: number) {
-    setEditingIdx(i); setEditVal(toDisplay(items[i]))
+    ;[next[i], next[i + dir]] = [next[i + dir], next[i]]
+    setPaymentOptions(kind, next)
   }
   function saveEdit() {
-    if (editingIdx == null) return
-    const val = editVal.trim()
-    if (!val) { setEditingIdx(null); return }
-    const next = [...items]
-    next[editingIdx] = toStored(val)
-    onChange(next); setEditingIdx(null)
+    const val = editing?.val.trim()
+    if (!editing || !val) { setEditing(null); return }
+    if (renamePaymentOption(kind, editing.name, toStored(val))) setEditing(null)
+    else addToast({ type: 'error', message: `"${val}" is already in this list` })
   }
   function addItem() {
-    const val = newVal.trim(); if (!val) return
-    const stored = toStored(val)
-    if (!items.some((x) => x.toLowerCase() === stored.toLowerCase())) {
-      onChange([...items, stored])
-    }
-    setAdding(false); setNewVal('')
+    const val = newVal?.trim()
+    if (!val) return
+    addPaymentOption(kind, toStored(val))
+    setNewVal(null)
   }
 
   return (
     <>
       <div className="dsc-pm-list">
         {items.map((item, i) => {
-          const isEditingThis = editingIdx === i
+          const name = formatPaymentMethod(item)
+          const hidden = isHidden(item)
           return (
-            <div key={`${item}-${i}`} className="dsc-sub-row">
-              <div className="dsc-reorder-btns">
-                <button className="dsc-reorder-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Move up" aria-label={`Move ${toDisplay(item)} up`}><ChevronUp size={12} /></button>
-                <button className="dsc-reorder-btn" disabled={i === items.length - 1} onClick={() => move(i, 1)} title="Move down" aria-label={`Move ${toDisplay(item)} down`}><ChevronDown size={12} /></button>
-              </div>
-              {isEditingThis ? (
-                <input
-                  className="dsc-inline-input" style={{ flex: 1 }}
-                  value={editVal}
-                  onChange={(e) => setEditVal(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
-                  autoFocus
-                />
+            <div key={item} className={cn('dsc-sub-row', hidden && 'dsc-row-hidden')}>
+              {editing?.name === item ? (
+                <>
+                  <input
+                    className="dsc-inline-input" style={{ flex: 1 }} aria-label={`New name for ${name}`}
+                    value={editing.val}
+                    onChange={(e) => setEditing({ name: item, val: e.target.value })}
+                    onKeyDown={(e) => e.key === 'Enter' && saveEdit()}
+                    autoFocus
+                  />
+                  <div className="dsc-sub-actions">
+                    <RowButton icon={Check} text="Save" label="Save item" tone="ok" onClick={saveEdit} />
+                    <RowButton icon={X} text="Cancel" label="Cancel item edit" onClick={() => setEditing(null)} />
+                  </div>
+                </>
               ) : (
-                <span className="dsc-sub-name">{toDisplay(item)}</span>
+                <>
+                  <span className="dsc-sub-name">{name}</span>
+                  {hidden && <span className="dsc-hidden-tag">Hidden</span>}
+                  <div className="dsc-sub-actions">
+                    <div className="dsc-move">
+                      <button type="button" className="dsc-btn" aria-label={`Move ${name} up`} title="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+                      <button type="button" className="dsc-btn" aria-label={`Move ${name} down`} title="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+                    </div>
+                    <RowButton icon={Edit2} text="Edit" label={`Edit ${name}`} onClick={() => setEditing({ name: item, val: name })} />
+                    {hidden
+                      ? <RowButton icon={Eye} text="Show" label={`Show ${name}`} tone="ok" onClick={() => showPaymentOption(item)} />
+                      : <RowButton icon={EyeOff} text="Hide" label={`Hide ${name}`} onClick={() => hidePaymentOption(item)} />}
+                    {!isDefaultOption(kind, item) && (
+                      <RowButton icon={Trash2} text="Delete" label={`Delete ${name}`} tone="del"
+                        onClick={() => changeWithUndo(`Deleted ${name}`, () => removePaymentOption(kind, item))} />
+                    )}
+                  </div>
+                </>
               )}
-              <div className="dsc-sub-actions">
-                {isEditingThis ? (
-                  <>
-                    <button className="dsc-icon-btn dsc-ok" aria-label="Save item" onClick={saveEdit}><Check size={12} /></button>
-                    <button className="dsc-icon-btn" aria-label="Cancel item edit" onClick={() => setEditingIdx(null)}><X size={12} /></button>
-                  </>
-                ) : (
-                  <>
-                    <button className="dsc-icon-btn" title="Edit" aria-label={`Edit ${toDisplay(item)}`} onClick={() => startEdit(i)}><Edit2 size={12} /></button>
-                    <button className="dsc-icon-btn dsc-del" title="Remove" aria-label={`Remove ${toDisplay(item)}`} onClick={() => removeAt(i)}><Trash2 size={12} /></button>
-                  </>
-                )}
-              </div>
             </div>
           )
         })}
-        {items.length === 0 && (
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', padding: '10px 12px', margin: 0 }}>
-            Nothing here yet. Add one below, or reset to defaults.
-          </p>
-        )}
         <AnimatePresence>
-          {adding && (
+          {newVal !== null && (
             <motion.div className="dsc-add-sub-form" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
               <input
                 className="dsc-inline-input" style={{ flex: 1 }}
@@ -510,98 +508,81 @@ function EditableList({ items, onChange, onReset, placeholder, toDisplay = (v) =
                 onChange={(e) => setNewVal(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addItem()} autoFocus
               />
-              <button className="dsc-icon-btn dsc-ok" aria-label="Save item" onClick={addItem} disabled={!newVal.trim()}><Check size={12} /></button>
-              <button className="dsc-icon-btn" aria-label="Cancel adding item" onClick={() => setAdding(false)}><X size={12} /></button>
+              <RowButton icon={Check} text="Save" label="Save item" tone="ok" onClick={addItem} disabled={!newVal.trim()} />
+              <RowButton icon={X} text="Cancel" label="Cancel adding item" onClick={() => setNewVal(null)} />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
       <div className="dsc-pm-footer">
-        <button className="dsc-tag-add" onClick={() => { setAdding((v) => !v); setNewVal('') }}><Plus size={11} /> Add</button>
-        <button className="dsc-reset-link" onClick={onReset}>Reset to defaults</button>
+        <button type="button" className="dsc-btn dsc-btn-ok" onClick={() => setNewVal((v) => (v === null ? '' : null))}><Plus size={16} /> Add</button>
+        <button type="button" className="dsc-btn"
+          onClick={() => changeWithUndo(`Restored the options for ${country}`, () => restoreDefaultOptions(kind))}>
+          <RotateCcw size={16} /> Restore defaults
+        </button>
       </div>
     </>
   )
 }
 
 function PaymentMethodsTab() {
-  const { wallets: mfsProviders, banks: bankAccounts } = usePaymentLists()
-
-  // Defaults follow the currency, but e.g. a Bangladeshi student abroad on USD
-  // may still pay home through bKash, so any country's list can be loaded by hand.
+  const { wallets, banks, isHidden } = usePaymentSettings()
   const preset = presetForCurrency(getActiveCurrency())
-  const [country, setCountry] = useState(preset.country)
-  function loadPreset() {
-    const chosen = ALL_PRESETS.find((p) => p.country === country) ?? preset
-    setMfsProviders([...chosen.wallets])
-    setBankAccounts([...chosen.bankAccounts])
-  }
+  const others = ALL_PRESETS.filter((p) => p.country !== preset.country)
+  const [other, setOther] = useState('')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="dsc-tag-card" style={{ padding: '10px 12px', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-        <span style={{ fontSize: 12, color: 'var(--text-secondary)', flex: '1 1 220px' }}>
-          Start from a country's list. This replaces both lists below, and you can edit them afterwards.
-        </span>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <select className="dsc-preset-select" aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-            {ALL_PRESETS.map((p) => <option key={p.country} value={p.country}>{p.country}</option>)}
-          </select>
-          <button type="button" className="btn-ghost" onClick={loadPreset}>Use this list</button>
-        </div>
-      </div>
+      <p className="dsc-pm-help">
+        Hide what you don&apos;t use, and it won&apos;t be offered when you add an entry. Past entries keep it.
+      </p>
 
-      {/* Cash — fixed */}
       <div className="dsc-tag-card">
         <div className="dsc-pm-header">
           <div className="dsc-pm-icon" style={{ background: '#4FA9811c', color: '#4FA981' }}>💵</div>
           <div style={{ flex: 1 }}>
             <div className="dsc-pm-title">Cash</div>
-            <div className="dsc-pm-sub">Fixed</div>
+            <div className="dsc-pm-sub">Always available</div>
           </div>
         </div>
-        <div className="dsc-pm-list">
-          <div className="dsc-sub-row"><span className="dsc-sub-name">Cash</span></div>
-        </div>
-        <p style={{ fontSize: 11, color: 'var(--text-muted)', padding: '6px 12px 10px', margin: 0 }}>
-          Cash is always a single fixed entry, so there&apos;s nothing to customize here.
-        </p>
       </div>
 
-      {/* MFS providers */}
       <div className="dsc-tag-card">
         <div className="dsc-pm-header">
           <div className="dsc-pm-icon" style={{ background: '#4FA9811c', color: '#4FA981' }}>📱</div>
           <div style={{ flex: 1 }}>
             <div className="dsc-pm-title">{preset.walletLabel}</div>
-            <div className="dsc-pm-sub">Providers: reorder, rename, or remove any of them</div>
+            <div className="dsc-pm-sub">Wallets and payment apps</div>
           </div>
         </div>
-        <EditableList
-          items={mfsProviders}
-          onChange={setMfsProviders}
-          onReset={resetMfsProviders}
-          placeholder="Provider name…"
-          toDisplay={formatPaymentMethod}
-          toStored={(v) => (v.startsWith(WALLET_PREFIX) ? v : `${WALLET_PREFIX}${v}`)}
-        />
+        <OptionList kind="wallets" items={wallets} isHidden={isHidden} country={preset.country} placeholder="Provider name…" />
       </div>
 
-      {/* Bank accounts — shared by Card + Bank Transfer */}
       <div className="dsc-tag-card">
         <div className="dsc-pm-header">
           <div className="dsc-pm-icon" style={{ background: '#C2A24E1c', color: '#C2A24E' }}>🏦</div>
           <div style={{ flex: 1 }}>
             <div className="dsc-pm-title">Bank Accounts</div>
-            <div className="dsc-pm-sub">Shared by both Card and Bank Transfer payments</div>
+            <div className="dsc-pm-sub">For card and bank transfer</div>
           </div>
         </div>
-        <EditableList
-          items={bankAccounts}
-          onChange={setBankAccounts}
-          onReset={resetBankAccounts}
-          placeholder="Account name…"
-        />
+        <OptionList kind="banks" items={banks} isHidden={isHidden} country={preset.country} placeholder="Account name…" />
+      </div>
+
+      {/* For example a student abroad who still pays home through bKash */}
+      <div className="dsc-tag-card dsc-other-country">
+        <div style={{ flex: '1 1 220px' }}>
+          <div className="dsc-pm-title">Use another country too?</div>
+          <p className="dsc-pm-help">Adds its wallets and banks to yours. Nothing is removed.</p>
+        </div>
+        <select className="dsc-preset-select" aria-label="Another country" value={other} onChange={(e) => setOther(e.target.value)}>
+          <option value="">Choose a country…</option>
+          {others.map((p) => <option key={p.country} value={p.country}>{p.country}</option>)}
+        </select>
+        <button type="button" className="dsc-btn dsc-btn-ok" disabled={!other}
+          onClick={() => { changeWithUndo(`Added the options for ${other}`, () => addCountryOptions(other)); setOther('') }}>
+          <Plus size={16} /> Add options
+        </button>
       </div>
     </div>
   )
@@ -610,6 +591,8 @@ function PaymentMethodsTab() {
 // ── Root ──────────────────────────────────────────────────────────────────────
 export default function DataSettingsPage() {
   const navigate = useNavigate()
+  // Suggestions and payment options follow the currency, so draw again when it changes
+  useAuthStore((s) => s.profile?.currency)
   const categoriesQ = useCategories()
   const { data: categories = [] } = categoriesQ
   const [tab, setTab] = useState<DSTab>('categories')
@@ -625,7 +608,9 @@ export default function DataSettingsPage() {
         <ArrowLeft size={16} /> Back to Settings
       </button>
       <h1 className="dsp-title">Data Preferences</h1>
-      <p className="dsp-sub">Categories and payment methods</p>
+      <p className="dsp-sub">Currency, categories and payment methods</p>
+
+      <CurrencyCard />
 
       {categoriesQ.isError && <ErrorBanner onRetry={() => categoriesQ.refetch()} />}
 

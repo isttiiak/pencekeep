@@ -28,6 +28,7 @@ export interface UserProfile {
   // databases that haven't run it. Read them through lib/paymentMethodPrefs.ts
   payment_wallets?: string[] | null
   payment_banks?: string[] | null
+  payment_hidden?: string[] | null // 051
   // null = new account not yet onboarded (016_onboarding_region.sql); absent
   // on databases that haven't run 016, which the app treats as onboarded
   onboarded_at?: string | null

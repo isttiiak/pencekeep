@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Check, X } from 'lucide-react'
 import { getMethodGroup } from '@/lib/constants'
 import type { PaymentMethod, Account } from '@/lib/constants'
-import { setMfsProviders, setBankAccounts, usePaymentLists } from '@/lib/paymentMethodPrefs'
+import { addPaymentOption, usePaymentLists } from '@/lib/paymentMethodPrefs'
 import {
   buildPaymentOptions, getBankMethod, setBankMethod, SOURCE_ICONS, sourceKey, toPaymentOption,
 } from '@/lib/paymentSource'
@@ -76,19 +76,13 @@ export default function PaymentMethodPicker({
   function saveNew() {
     const name = newName.trim()
     if (!name) return
-    const source = newKind === 'wallet'
-      ? { method: `${WALLET_PREFIX}${name}` }
-      : { method: 'Bank Transfer', account: name }
-    const option = toPaymentOption(source)!
-    const existing = options.find((o) => o.key === option.key)
-    if (!existing) {
-      if (newKind === 'wallet') {
-        setMfsProviders([...wallets, source.method])
-      } else {
-        setBankAccounts([...banks, name])
-      }
-    }
-    pick(existing ?? option)
+    const toOption = (stored: string) =>
+      toPaymentOption(newKind === 'wallet' ? { method: stored } : { method: 'Bank Transfer', account: stored })!
+    const stored = newKind === 'wallet' ? `${WALLET_PREFIX}${name}` : name
+    const existing = options.find((o) => o.key === toOption(stored).key)
+    // A hidden one with this name is shown again
+    const option = existing ?? toOption(addPaymentOption(newKind === 'wallet' ? 'wallets' : 'banks', stored))
+    pick(option)
     closeAdd()
   }
 

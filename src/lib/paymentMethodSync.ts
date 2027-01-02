@@ -17,7 +17,7 @@ const STATE_KEY = 'pencekeep_payment_lists_sync'
 // that only kept it on the device.
 type SyncState = { user: string } & Partial<Record<PaymentListKind, 'saved' | 'pending'>>
 
-const COLUMN = { wallets: 'payment_wallets', banks: 'payment_banks' } as const
+const COLUMN = { wallets: 'payment_wallets', banks: 'payment_banks', hidden: 'payment_hidden' } as const
 
 function readState(): SyncState | null {
   try { return JSON.parse(localStorage.getItem(STATE_KEY) ?? 'null') } catch { return null }
@@ -30,6 +30,9 @@ let revision = 0
 export const paymentListsRevision = () => revision
 
 const isSupported = (profile: UserProfile) => profile.payment_wallets !== undefined && profile.payment_banks !== undefined
+
+// Without 051 the hidden ones stay on this device
+const hasColumn = (profile: UserProfile | null, kind: PaymentListKind) => profile?.[COLUMN[kind]] !== undefined
 
 /** The account's list, then anything only this device has. "Other" stays last. */
 export function mergeLists(account: string[], device: string[]): string[] {
@@ -56,7 +59,7 @@ export function applyAccountLists(profile: UserProfile, since: number): void {
   const next: SyncState = { ...state, user: profile.id }
 
   for (const kind of PAYMENT_LIST_KINDS) {
-    if (next[kind] === 'pending') continue
+    if (next[kind] === 'pending' || !hasColumn(profile, kind)) continue
     const account = profile[COLUMN[kind]] ?? null
     const device = readDeviceList(kind)
     // A list from before 046 is uploaded once, and never replaces the account's
@@ -78,10 +81,11 @@ async function push(): Promise<void> {
   pushing = true
   try {
     for (;;) {
-      const userId = useAuthStore.getState().user?.id
+      const { user, profile } = useAuthStore.getState()
+      const userId = user?.id
       const state = readState()
       if (!userId || state?.user !== userId || useDemoStore.getState().isDemo) return
-      const kinds = PAYMENT_LIST_KINDS.filter((kind) => state[kind] === 'pending')
+      const kinds = PAYMENT_LIST_KINDS.filter((kind) => state[kind] === 'pending' && hasColumn(profile, kind))
       if (kinds.length === 0) return
 
       const sent = new Map(kinds.map((kind) => [kind, readDeviceList(kind)]))
@@ -119,7 +123,7 @@ onPaymentListChange((kind) => {
   revision++
   const { user, profile } = useAuthStore.getState()
   // Without 046 there is nowhere to save them
-  if (!user || (profile && !isSupported(profile))) return
+  if (!user || (profile && !hasColumn(profile, kind))) return
   const state = readState()
   writeState({ ...(state?.user === user.id ? state : null), user: user.id, [kind]: 'pending' })
   if (profile) void push()

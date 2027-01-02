@@ -46,8 +46,8 @@ interface DemoState {
   savingsGoals: SavingsGoal[]
   savingsGoalEntries: SavingsGoalEntry[]
   /** The user's own wallet and bank lists; missing = the defaults */
-  paymentLists: { wallets?: string[] | null; banks?: string[] | null }
-  setPaymentList: (kind: 'wallets' | 'banks', list: string[] | null) => void
+  paymentLists: { wallets?: string[] | null; banks?: string[] | null; hidden?: string[] | null }
+  setPaymentList: (kind: 'wallets' | 'banks' | 'hidden', list: string[] | null) => void
   setSavings: (next: Partial<Pick<DemoState, 'savingsGoals' | 'savingsGoalEntries'>>) => void
   addBalanceMethodEntries: (entries: BalanceMethodEntry[]) => void
   removeBalanceMethodEntries: (ids: string[]) => void

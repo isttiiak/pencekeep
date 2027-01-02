@@ -1,0 +1,70 @@
+.curc-card {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+.curc-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.curc-text {
+  flex: 1 1 240px;
+}
+.curc-title {
+  margin: 0 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.curc-desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.curc-select {
+  flex: 1 1 220px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-control);
+  background: var(--bg-elevated);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.curc-select:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+.curc-select:disabled {
+  opacity: 0.6;
+}
+.curc-change {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.curc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.curc-list strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.curc-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}

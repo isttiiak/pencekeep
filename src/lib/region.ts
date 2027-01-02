@@ -2,8 +2,8 @@
 // else: BD users keep bKash/Nagad/Rocket, BD banks and ৳ as first-class
 // defaults, a chosen set of countries has its own lists, and everyone else gets
 // a global one. The country follows the profile's currency, so changing the
-// currency in Profile switches the lists, and a user's own customised lists
-// (lib/paymentMethodPrefs.ts) always win.
+// currency in Data Preferences switches the lists and keeps what the user added
+// (lib/paymentMethodPrefs.ts).
 
 export type Region = 'bd' | 'global'
 
