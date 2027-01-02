@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { computeZakat, hijriDate, nextZakatDate, readZakatSettings, type ZakatSettings, type ZakatSources } from './zakat'
+import { computeZakat, hijriDate, nextZakatDate, readZakatSettings, pencekeepAmounts, type PencekeepSources, type ZakatSettings } from './zakat'
 import { ZAKAT_REFERENCES } from './zakatReferences'
-import type { Investment } from '@/types/investment.types'
+import type { HouseholdHubSummary } from '@/types/household.types'
 import type { PersonWithLedgers } from '@/types/ledger.types'
 
 const TODAY = '2027-01-02'
 // Silver nisab: 612.36 g × 200 = 122,472
 const settings = (over: Partial<ZakatSettings> = {}) => ({ ...readZakatSettings({}, 'BDT'), silverPrice: 200, silverPriceKarat: 24, goldPriceKarat: 24, ...over })
-const run = (over: Partial<ZakatSettings> = {}, sources: Partial<ZakatSources> = {}) =>
-  computeZakat(settings(over), { balance: 0, today: TODAY, ...sources })
+const run = (over: Partial<ZakatSettings> = {}) => computeZakat(settings(over))
 
 function person(id: string, type: 'Lent' | 'Debt', entries: [number, string?][], paid = 0): PersonWithLedgers {
   return {
@@ -17,26 +16,24 @@ function person(id: string, type: 'Lent' | 'Debt', entries: [number, string?][],
     payments: paid ? [{ ledger_type: type, amount: paid, payment_date: '2026-06-01' }] : [],
   } as unknown as PersonWithLedgers
 }
-const investment = (id: string, category: string, market_value: number) =>
-  ({ id, name: id, category, market_value, committed_amount: market_value, start_date: '2026-01-01', payments: [], returns: [] }) as unknown as Investment
 
 describe('computeZakat', () => {
   it('is 2.5% of everything once the minimum is reached, not only the part above it', () => {
-    expect(run({}, { balance: 200000 })).toMatchObject({ nisab: 122472, isDue: true, zakat: 5000, left: 5000 })
+    expect(run({ cash: 200000 })).toMatchObject({ nisab: 122472, isDue: true, zakat: 5000, left: 5000 })
   })
 
   it('is due at exactly the minimum and not just below it', () => {
-    expect(run({}, { balance: 122472 }).isDue).toBe(true)
-    expect(run({}, { balance: 122471.99 })).toMatchObject({ isDue: false, zakat: 0 })
+    expect(run({ cash: 122472 }).isDue).toBe(true)
+    expect(run({ cash: 122471.99 })).toMatchObject({ isDue: false, zakat: 0 })
   })
 
   it('matches the hadith: 5 of 200 dirhams, half of 20 dinars', () => {
-    expect(run({ basis: 'amount', nisabAmount: 200 }, { balance: 200 }).zakat).toBe(5)
-    expect(run({ basis: 'amount', nisabAmount: 20 }, { balance: 20 }).zakat).toBe(0.5)
+    expect(run({ basis: 'amount', nisabAmount: 200, cash: 200 }).zakat).toBe(5)
+    expect(run({ basis: 'amount', nisabAmount: 20, cash: 20 }).zakat).toBe(0.5)
   })
 
   it('says nothing about whether it is due while the price is missing', () => {
-    expect(run({ silverPrice: null }, { balance: 900000 })).toMatchObject({ nisab: null, isDue: null, zakat: 0 })
+    expect(run({ silverPrice: null, cash: 900000 })).toMatchObject({ nisab: null, isDue: null, zakat: 0 })
   })
 
   it('uses the weight, price or amount the user sets', () => {
@@ -46,8 +43,8 @@ describe('computeZakat', () => {
   })
 
   it('uses the higher rate for a calendar year', () => {
-    expect(run({ year: 'solar' }, { balance: 200000 }).zakat).toBe(5154)
-    expect(run({ year: 'solar', solarRate: 2.58 }, { balance: 200000 }).zakat).toBe(5160)
+    expect(run({ year: 'solar', cash: 200000 }).zakat).toBe(5154)
+    expect(run({ year: 'solar', solarRate: 2.58, cash: 200000 }).zakat).toBe(5160)
   })
 
   it('counts gold by purity, and worn jewellery only if chosen', () => {
@@ -73,41 +70,40 @@ describe('computeZakat', () => {
     expect(run({ basis: 'gold', goldPrice: 380136 / 11.664 }).nisab).toBe(2851020)
   })
 
-  it('counts loans still owed, and never more than what is left', () => {
-    const persons = [person('a', 'Lent', [[5000]], 2000), person('b', 'Lent', [[4000]])]
-    expect(run({}, { persons }).lent.map((l) => l.counted)).toEqual([3000, 4000])
-    expect(run({ lent: { a: 4500, b: 0 } }, { persons }).lent.map((l) => l.counted)).toEqual([3000, 0])
-  })
-
-  it('takes off debts due within a year, not later ones', () => {
-    const later = '2029-01-01'
-    expect(run({}, { persons: [person('a', 'Debt', [[1000], [9000, later]])] }).debts[0]).toMatchObject({ total: 10000, suggested: 1000 })
-    expect(run({}, { persons: [person('a', 'Debt', [[1000], [9000, later]], 4000)] }).debts[0].suggested).toBe(0)
-    expect(run({}, { persons: [person('a', 'Debt', [[1000, '2027-06-01']])] }).debts[0].suggested).toBe(1000)
-  })
-
-  it('asks how an investment is held, except for deposits and bonds', () => {
-    const investments = [investment('fd', 'Fixed Deposit', 1000), investment('st', 'Stocks', 1000), investment('re', 'Real Estate', 1000)]
-    expect(run({}, { investments })).toMatchObject({ undecided: 2, totalAssets: 1000 })
-    const chosen = run({ investments: { st: { how: 'long' }, re: { how: 'none' }, fd: { how: 'amount', amount: 900 } } }, { investments })
-    expect(chosen).toMatchObject({ undecided: 0, totalAssets: 1150 })
-  })
-
-  it('counts what people without an account type in', () => {
+  it('counts loans, investments and debts as typed', () => {
     const typed = { otherLent: 1000, otherInvestments: 2000, otherLongTerm: 4000, otherDebts: 500 }
-    expect(run(typed, { balance: null })).toMatchObject({ totalAssets: 4000, totalDeductions: 500, net: 3500 })
+    expect(run(typed)).toMatchObject({ totalAssets: 4000, totalDeductions: 500, net: 3500 })
     expect(readZakatSettings({ ...settings(typed) }, 'USD')).toMatchObject({ otherLent: 0, otherInvestments: 0, otherLongTerm: 0, otherDebts: 0 })
   })
 
   it('takes off bills and what was already paid, and never goes below zero', () => {
-    expect(run({ bills: 50000, paid: 1000 }, { balance: 250000 })).toMatchObject({ net: 200000, zakat: 5000, left: 4000 })
-    expect(run({ paid: 9000 }, { balance: 200000 }).left).toBe(0)
-    expect(run({ bills: 500 }, { balance: 100 }).net).toBe(0)
+    expect(run({ bills: 50000, paid: 1000, cash: 250000 })).toMatchObject({ net: 200000, zakat: 5000, left: 4000 })
+    expect(run({ paid: 9000, cash: 200000 }).left).toBe(0)
+    expect(run({ bills: 500, cash: 100 }).net).toBe(0)
   })
 
-  it('uses the amount the user typed instead of the balance, and ignores one below zero', () => {
-    expect(run({ cash: 300 }, { balance: 100 }).cash).toBe(300)
-    expect(run({}, { balance: -50 }).cash).toBe(0)
+  it('adds and takes off the user’s own lines', () => {
+    const extra = [{ name: 'Savings group', amount: 3000, takeOff: false }, { name: ' ', amount: 1000, takeOff: true }]
+    expect(run({ extra })).toMatchObject({
+      net: 2000, assets: [{ label: 'Savings group', amount: 3000 }], deductions: [{ label: 'Your own line', amount: 1000 }],
+    })
+  })
+})
+
+describe('pencekeepAmounts', () => {
+  const mine = (over: Partial<PencekeepSources> = {}) => pencekeepAmounts({ balance: null, currency: 'BDT', today: TODAY, ...over })
+
+  it('adds up what is left of loans, and only debts due within a year', () => {
+    const later = '2029-01-01'
+    expect(mine({ persons: [person('a', 'Lent', [[5000]], 2000), person('b', 'Lent', [[4000]])] }).lent).toBe(7000)
+    expect(mine({ persons: [person('a', 'Debt', [[1000], [9000, later]])] }).debts).toBe(1000)
+    expect(mine({ persons: [person('a', 'Debt', [[1000], [9000, later]], 4000)] }).debts).toBe(0)
+    expect(mine({ persons: [person('a', 'Debt', [[1000, '2027-06-01']])] }).debts).toBe(1000)
+  })
+
+  it('leaves out households in another currency, and a balance below zero', () => {
+    const home = (currency: string, myBalance: number) => ({ household: { currency, status: 'active' }, myBalance }) as unknown as HouseholdHubSummary
+    expect(mine({ balance: -50, households: [home('BDT', 300), home('BDT', -100), home('USD', 900)] })).toEqual({ cash: 0, lent: 300, debts: 100 })
   })
 })
 
@@ -120,9 +116,9 @@ describe('readZakatSettings', () => {
   })
 
   it('drops amounts in another currency and keeps the rules', () => {
-    const saved = settings({ basis: 'gold', goldPrice: 9, otherCash: 50, gold: [{ karat: 22, grams: 5, worn: true }] })
+    const saved = settings({ basis: 'gold', goldPrice: 9, cash: 50, gold: [{ karat: 22, grams: 5, worn: true }] })
     expect(readZakatSettings(saved, 'USD')).toMatchObject({
-      currency: 'USD', basis: 'gold', goldPrice: null, silverPrice: null, otherCash: 0, gold: [{ grams: 5 }],
+      currency: 'USD', basis: 'gold', goldPrice: null, silverPrice: null, cash: 0, gold: [{ grams: 5 }],
     })
   })
 })

@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
-import { ArrowLeft, Check, ExternalLink, Plus, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Download, ExternalLink, Plus, Save, Trash2 } from 'lucide-react'
 import ErrorBanner from '@/components/common/ErrorBanner'
 import ExpenseForm from '@/components/expenses/ExpenseForm'
 import { useBalance } from '@/hooks/useBalance'
-import { isHouseholdSchemaMissing, useHouseholdHubSummaries } from '@/hooks/useHousehold'
-import { useInvestments } from '@/hooks/useInvestments'
+import { useHouseholdHubSummaries } from '@/hooks/useHousehold'
 import { usePersons } from '@/hooks/useLedger'
 import { useSaveZakatSettings, useZakatSettings } from '@/hooks/useZakat'
 import { fadeUp } from '@/lib/animations'
@@ -14,8 +13,8 @@ import { CURRENCIES } from '@/lib/constants'
 import { currencyLabel, detectSettings } from '@/lib/region'
 import { cn, formatCurrency, formatDate, getActiveCurrency, getActiveCurrencySymbol, toISODateString } from '@/lib/utils'
 import {
-  computeZakat, hijriDate, nextZakatDate, NISAB_WEIGHTS, PURITIES, readGuestZakat, readZakatSettings, savedCurrency, WEIGHT_UNITS,
-  type InvestmentRule, type Metal, type WeightUnit, type ZakatItem, type ZakatSettings,
+  computeZakat, hijriDate, nextZakatDate, NISAB_WEIGHTS, pencekeepAmounts, PURITIES, readZakatSettings, savedCurrency, WEIGHT_UNITS,
+  type Metal, type WeightUnit, type ZakatSettings,
 } from '@/lib/zakat'
 import { ZAKAT_REFERENCES, type ZakatReference, type ZakatReferenceId } from '@/lib/zakatReferences'
 import { useAuthStore } from '@/stores/authStore'
@@ -124,34 +123,13 @@ function Card({ title, desc, sources, children }: { title: string; desc?: ReactN
   )
 }
 
-/** People and households, each with the amount that counts. */
-function ItemRows({ items, currency, totalLabel, onChange, onReset }: {
-  items: ZakatItem[]
-  currency: string
-  totalLabel: string
-  onChange: (id: string, amount: number) => void
-  onReset: (id: string) => void
-}) {
+/** Offers the account's own number while the field is empty. Nothing is added without a tap. */
+function CopyIn({ amount, current, currency, label, onUse }: { amount: number; current: number; currency: string; label: string; onUse: (amount: number) => void }) {
+  if (amount <= 0 || current > 0) return null
   return (
-    <ul className="zkt-rows">
-      {items.map((it) => (
-        <li key={it.id} className="zkt-row">
-          <div className="zkt-row-text">
-            <span className="zkt-row-name">{it.name}</span>
-            <span className="zkt-hint">{totalLabel} {formatCurrency(it.total, currency)}</span>
-          </div>
-          <NumberField label={`Amount that counts for ${it.name}`} hideLabel value={it.counted} max={it.total} onChange={(v) => onChange(it.id, v ?? 0)} />
-          <button type="button" className="zkt-btn" aria-label={`${it.counted > 0 ? 'Leave out' : 'Count'} ${it.name}`}
-            onClick={() => {
-              if (it.counted > 0) onChange(it.id, 0)
-              else if (it.suggested > 0) onReset(it.id)
-              else onChange(it.id, it.total)
-            }}>
-            {it.counted > 0 ? 'Leave out' : 'Count'}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <button type="button" className="zkt-btn" onClick={() => onUse(amount)}>
+      <Download size={15} /> Use {label} in Pencekeep, {formatCurrency(amount, currency)}
+    </button>
   )
 }
 
@@ -161,37 +139,34 @@ export default function ZakatPage() {
   const isDemo = useDemoStore((st) => st.isDemo)
   const signedIn = useAuthStore((st) => !!st.user)
   const isGuest = !signedIn && !isDemo
-  const [guestCurrency, setGuestCurrency] = useState(() => savedCurrency(readGuestZakat()) ?? detectSettings().currency)
-  const currency = isGuest ? guestCurrency : getActiveCurrency()
-  const symbol = getActiveCurrencySymbol(currency)
-  const money = (amount: number) => formatCurrency(amount, currency)
   const today = toISODateString(new Date())
   const savedQ = useZakatSettings()
-  const balanceQ = useBalance({ loadAll: true })
-  const personsQ = usePersons()
-  const investmentsQ = useInvestments()
-  const householdsQ = useHouseholdHubSummaries()
+  const { summary } = useBalance()
+  const { data: persons } = usePersons()
+  const { data: households } = useHouseholdHubSummaries()
   const { mutateAsync: save, isPending: saving } = useSaveZakatSettings()
   const confirm = useConfirmStore((s) => s.confirm)
 
   const [draft, setDraft] = useState<ZakatSettings | null>(null)
   const [payOpen, setPayOpen] = useState(false)
+  const [chosenCurrency, setChosenCurrency] = useState<string | null>(null)
   const saved = savedQ.data
+  const accountCurrency = isGuest ? null : getActiveCurrency()
+  const currency = chosenCurrency ?? savedCurrency(saved?.settings) ?? accountCurrency ?? detectSettings().currency
+  const symbol = getActiveCurrencySymbol(currency)
+  const money = (amount: number) => formatCurrency(amount, currency)
   // Amounts typed in one currency mean nothing in another, so they are read again for this one
   const s = useMemo(() => readZakatSettings(draft ?? saved?.settings, currency), [draft, saved, currency])
 
-  const householdsFailed = householdsQ.isError && !isHouseholdSchemaMissing(householdsQ.error)
-  const isError = savedQ.isError || balanceQ.isError || personsQ.isError || investmentsQ.isError || householdsFailed
-  const isLoading = savedQ.isLoading || balanceQ.isLoading || personsQ.isLoading || investmentsQ.isLoading || householdsQ.isLoading
-
-  const balance = balanceQ.summary?.balance ?? null
-  const { data: persons } = personsQ
-  const { data: investments } = investmentsQ
-  const { data: households } = householdsQ
-  const r = useMemo(
-    () => computeZakat(s, { balance, persons, investments, households, today }),
-    [s, balance, persons, investments, households, today],
+  const r = useMemo(() => computeZakat(s), [s])
+  const mine = useMemo(
+    () => pencekeepAmounts({ balance: summary?.balance ?? null, persons, households, currency, today }),
+    [summary?.balance, persons, households, currency, today],
   )
+  // The account's amounts are in its own currency, and never converted
+  const inAccountCurrency = currency === accountCurrency
+  const copyIn = (amount: number, current: number, label: string, onUse: (amount: number) => void) =>
+    inAccountCurrency && <CopyIn amount={amount} current={current} currency={currency} label={label} onUse={onUse} />
 
   useEffect(() => {
     const before = document.title
@@ -204,14 +179,6 @@ export default function ZakatPage() {
   // Weights and prices are kept per gram, and shown in the unit the user picked
   const toUnit = (price: number | null) => (price === null ? null : price * unit.grams)
   const perGram = (price: number | null) => (price === null ? null : price / unit.grams)
-  const withoutKey = <T,>(map: Record<string, T>, id: string) => Object.fromEntries(Object.entries(map).filter(([k]) => k !== id))
-  const setRule = (id: string, rule: InvestmentRule) => set({ investments: { ...s.investments, [id]: rule } })
-
-  function retry() {
-    if (balanceQ.isError) balanceQ.refetch()
-    for (const q of [savedQ, personsQ, investmentsQ, householdsQ]) if (q.isError) void q.refetch()
-  }
-
   async function saveNow() {
     try {
       await save(s)
@@ -229,6 +196,7 @@ export default function ZakatPage() {
     try {
       await save(null)
       setDraft(null)
+      setChosenCurrency(null)
     } catch { /* useSaveZakatSettings shows the error */ }
   }
 
@@ -238,7 +206,7 @@ export default function ZakatPage() {
   const todo = [
     r.nisab === null && `Enter ${needed} below.`,
     otherPrices.length > 0 && `Enter the ${otherPrices.join(' and ')} price, so what you own can be counted.`,
-    r.undecided > 0 && `Say how you hold ${r.undecided === 1 ? '1 investment' : `${r.undecided} investments`}.`,
+    r.assets.length === 0 && r.missingPrices.length === 0 && 'Enter what you have.',
   ].filter((t): t is string => typeof t === 'string')
   const oldPrice = s.priceDate !== null && s.priceDate !== today && s.basis !== 'amount'
   const nextDate = s.zakatDate ? nextZakatDate(s.zakatDate, s.year, today) : null
@@ -257,29 +225,32 @@ export default function ZakatPage() {
         An estimate for your savings. Every value can be changed to fit your country and the scholars you follow.
       </p>
 
-      {isError && <ErrorBanner onRetry={retry} />}
-      {isLoading && <div className="zkt-skeleton" role="status" aria-label="Loading your Zakat" />}
+      {savedQ.isError && <ErrorBanner onRetry={() => void savedQ.refetch()} />}
+      {savedQ.isLoading && <div className="zkt-skeleton" role="status" aria-label="Loading your Zakat" />}
 
-      {!isLoading && !isError && (
+      {!savedQ.isLoading && !savedQ.isError && (
         <>
-          {isGuest && (
-            <section className="zkt-card">
-              <label className="zkt-field">
-                <span className="zkt-label">Your country and currency</span>
-                <select className="zkt-select" value={currency} onChange={(e) => {
-                  setDraft(readZakatSettings(s, e.target.value))
-                  setGuestCurrency(e.target.value)
-                }}>
-                  {Array.from(new Set([currency, ...CURRENCIES])).map((c) => <option key={c} value={c}>{currencyLabel(c)}</option>)}
-                </select>
-                <span className="zkt-hint">Changing this clears the prices and amounts below, because they are not converted.</span>
-              </label>
-            </section>
-          )}
+          <section className="zkt-card">
+            <label className="zkt-field">
+              <span className="zkt-label">Your country and currency</span>
+              <select className="zkt-select" value={currency} onChange={(e) => {
+                setDraft(readZakatSettings(s, e.target.value))
+                setChosenCurrency(e.target.value)
+              }}>
+                {Array.from(new Set([currency, ...CURRENCIES])).map((c) => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+              </select>
+              <span className="zkt-hint">
+                Changing this clears the prices and amounts below, because they are not converted.{!isGuest && ' Your account keeps its own currency.'}
+              </span>
+            </label>
+            <p className="zkt-desc">
+              Enter everything you have, wherever you keep it.{!isGuest && ' Nothing from Pencekeep is counted unless you choose to copy it in.'}
+            </p>
+          </section>
           <section className="zkt-card zkt-result" aria-live="polite">
             <p className="zkt-label">{s.paid > 0 && r.isDue ? 'Zakat left to pay' : 'Your Zakat'}</p>
             <p className="zkt-result-value">
-              {r.isDue === null ? '–' : money(r.left)}
+              {r.isDue === null || r.assets.length === 0 ? '–' : money(r.left)}
             </p>
             {todo.length > 0 ? (
               <div className="zkt-todo">
@@ -298,15 +269,15 @@ export default function ZakatPage() {
             )}
             {(r.assets.length > 0 || r.deductions.length > 0) && (
               <dl className="zkt-sum">
-                {r.assets.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{money(l.amount)}</dd></div>)}
-                {r.deductions.map((l) => <div key={l.label}><dt>{l.label}</dt><dd>−{money(l.amount)}</dd></div>)}
+                {r.assets.map((l, i) => <div key={i}><dt>{l.label}</dt><dd>{money(l.amount)}</dd></div>)}
+                {r.deductions.map((l, i) => <div key={i}><dt>{l.label}</dt><dd>−{money(l.amount)}</dd></div>)}
                 <div className="zkt-sum-total"><dt>Counts for Zakat</dt><dd>{money(r.net)}</dd></div>
                 {r.isDue && <div><dt>{trim(r.rate)}% of that</dt><dd>{money(r.zakat)}</dd></div>}
                 {r.isDue && s.paid > 0 && <div><dt>Already paid</dt><dd>−{money(s.paid)}</dd></div>}
               </dl>
             )}
             <div className="zkt-actions">
-              {r.left > 0 && !isGuest && (
+              {r.left > 0 && inAccountCurrency && (
                 <button type="button" className="btn-primary zkt-action" onClick={() => setPayOpen(true)}><Plus size={15} /> Record a payment</button>
               )}
               {saveButton}
@@ -366,17 +337,11 @@ export default function ZakatPage() {
           </Card>
 
           <Card title="Cash and savings" desc="Money set aside for a goal counts, because it is still yours." sources={['q934', 'czmCalculator']}>
-            <NumberField label="Cash, bank and wallets" unit={symbol} value={s.cash ?? balance} onChange={(cash) => set({ cash: cash ?? 0 })}
-              hint={isGuest ? 'Everything you have, including money set aside.' : balance === null ? 'You don’t track a balance in the app, so enter what you have.'
-                : s.cash === null ? 'From your balance in the app.' : `Your balance in the app is ${money(balance)}.`} />
-            {s.cash !== null && balance !== null && (
-              <button type="button" className="zkt-btn" onClick={() => set({ cash: null })}>Use my balance</button>
-            )}
-            <div className="zkt-grid">
-              {!isGuest && <NumberField label="Cash not in the app" unit={symbol} value={s.otherCash || null} onChange={(v) => set({ otherCash: v ?? 0 })} />}
+            <NumberField label="Cash, bank and wallets" unit={symbol} value={s.cash || null} onChange={(v) => set({ cash: v ?? 0 })}
+              hint="All of it together, at home and in every bank and wallet." />
+            {copyIn(mine.cash, s.cash, 'your balance', (cash) => set({ cash }))}
               <NumberField label="Other savings" unit={symbol} value={s.otherAssets || null} onChange={(v) => set({ otherAssets: v ?? 0 })}
                 hint="Such as a provident fund you can take out, without interest." />
-            </div>
           </Card>
 
           <Card title="Gold and silver you own" sources={['abudawud1563', 'askimamJewellery', 'czmPersonal']}>
@@ -413,65 +378,26 @@ export default function ZakatPage() {
             </label>
           </Card>
 
-          {(isGuest || r.lent.length > 0) && (
-            <Card title="Money owed to you" desc="Count what you expect to get back. Leave out a loan you doubt will be repaid." sources={['sgLent', 'czmCalculator', 'q2280']}>
-              {isGuest
-                ? <NumberField label="Loans you expect to get back" unit={symbol} value={s.otherLent || null} onChange={(v) => set({ otherLent: v ?? 0 })} />
-                : <ItemRows items={r.lent} currency={currency} totalLabel="Owes you" onChange={(id, v) => set({ lent: { ...s.lent, [id]: v } })}
-                onReset={(id) => set({ lent: withoutKey(s.lent, id) })} />}
-            </Card>
-          )}
+          <Card title="Money owed to you" desc="Count what you expect to get back. Leave out a loan you doubt will be repaid." sources={['sgLent', 'czmCalculator', 'q2280']}>
+            <NumberField label="Loans you expect to get back" unit={symbol} value={s.otherLent || null} onChange={(v) => set({ otherLent: v ?? 0 })} />
+            {copyIn(mine.lent, s.otherLent, 'what people owe you', (otherLent) => set({ otherLent }))}
+          </Card>
 
-          {(isGuest || r.investments.length > 0) && (
-            <Card title="Investments" desc="What counts depends on why you hold it." sources={['nzfFunds', 'nzfProperty', 'sgInvest', 'czmCalculator']}>
-              {isGuest && (
-                <div className="zkt-grid">
-                  <NumberField label="Counts in full" unit={symbol} value={s.otherInvestments || null} onChange={(v) => set({ otherInvestments: v ?? 0 })}
-                    hint="Deposits, bonds, and anything you hold to sell, such as land or shares." />
-                  <NumberField label="Held long term" unit={symbol} value={s.otherLongTerm || null} onChange={(v) => set({ otherLongTerm: v ?? 0 })}
-                    hint={`Shares and funds kept for their dividends. ${trim(s.longTermShare)}% of this counts.`} />
-                </div>
-              )}
-              {!isGuest && <ul className="zkt-rows">
-                {r.investments.map((inv) => (
-                  <li key={inv.id} className="zkt-invest">
-                    <div className="zkt-row-text">
-                      <span className="zkt-row-name">{inv.name}</span>
-                      <span className="zkt-hint">{[inv.category, `${money(inv.value)}${inv.atCost ? ' (what you paid)' : ''}`].filter(Boolean).join(' · ')}</span>
-                    </div>
-                    <Choices label={`How ${inv.name} counts`} value={inv.rule?.how ?? null}
-                      onChange={(how) => setRule(inv.id, how === 'amount' ? { how, amount: inv.counted } : { how })}
-                      options={[
-                        { value: 'full', label: 'All of it' }, { value: 'long', label: `Long term, ${trim(s.longTermShare)}%` },
-                        { value: 'none', label: 'Nothing' }, { value: 'amount', label: 'My own amount' },
-                      ]} />
-                    {inv.rule?.how === 'amount' && (
-                      <NumberField label={`Amount that counts for ${inv.name}`} hideLabel unit={symbol} value={inv.rule.amount ?? null}
-                        onChange={(v) => setRule(inv.id, { how: 'amount', amount: v ?? 0 })} />
-                    )}
-                    {!inv.rule && <p className="zkt-note">Choose one</p>}
-                  </li>
-                ))}
-              </ul>}
-              {isGuest ? (
-                <p className="zkt-hint">
-                  Leave out property you rent out, because the rent you saved is already in your cash, and leave out interest. For your share of a
-                  business, count your part of its cash, stock and money owed to it. Farming and crypto need a scholar&apos;s advice, because this
-                  page has no source for them.
-                </p>
-              ) : (
-                <ul className="zkt-help">
-                  <li><strong>All of it:</strong> deposits, bonds, and anything you hold to sell.</li>
-                  <li><strong>Long term:</strong> shares and funds kept for their dividends. Not for a private company.</li>
-                  <li><strong>Nothing:</strong> property you rent out. Rent you have saved is already in your cash.</li>
-                  <li><strong>My own amount:</strong> a share in a business. Count your part of its cash, stock and money owed to it.</li>
-                  <li>Leave out interest. Farming and crypto need a scholar&apos;s advice, because this page has no source for them.</li>
-                </ul>
-              )}
-              <NumberField label="Share that counts for long term" unit="%" max={100} value={s.longTermShare} onChange={(v) => set({ longTermShare: v ?? 0 })}
-                hint="25% is the National Zakat Foundation's estimate for funds held for dividends." />
-            </Card>
-          )}
+          <Card title="Investments" desc="What counts depends on why you hold it." sources={['nzfFunds', 'nzfProperty', 'sgInvest', 'czmCalculator']}>
+            <div className="zkt-grid">
+              <NumberField label="Counts in full" unit={symbol} value={s.otherInvestments || null} onChange={(v) => set({ otherInvestments: v ?? 0 })}
+                hint="Deposits, bonds, and anything you hold to sell, such as land or shares." />
+              <NumberField label="Held long term" unit={symbol} value={s.otherLongTerm || null} onChange={(v) => set({ otherLongTerm: v ?? 0 })}
+                hint={`Shares and funds kept for their dividends. ${trim(s.longTermShare)}% of this counts.`} />
+            </div>
+            <p className="zkt-hint">
+              Leave out property you rent out, because the rent you saved is already in your cash, and leave out interest. For your share of a
+              business, count your part of its cash, stock and money owed to it. Farming and crypto need a scholar&apos;s advice, because this
+              page has no source for them.
+            </p>
+            <NumberField label="Share that counts for long term" unit="%" max={100} value={s.longTermShare} onChange={(v) => set({ longTermShare: v ?? 0 })}
+              hint="25% is the National Zakat Foundation's estimate for funds held for dividends." />
+          </Card>
 
           <Card title="Business" sources={['abudawud1562', 'q2267', 'sgInvest']}>
             <NumberField label="Cash, goods to sell and money customers owe" unit={symbol} value={s.business || null} onChange={(v) => set({ business: v ?? 0 })}
@@ -479,16 +405,34 @@ export default function ZakatPage() {
           </Card>
 
           <Card title="What you owe" desc="Take off what is due now, and up to a year of payments on long loans. Never interest." sources={['nzfDebts', 'sgDebts', 'czmCalculator']}>
-            {r.debts.length > 0 && (
-              <ItemRows items={r.debts} currency={currency} totalLabel="You owe" onChange={(id, v) => set({ debts: { ...s.debts, [id]: v } })}
-                onReset={(id) => set({ debts: withoutKey(s.debts, id) })} />
-            )}
-            {isGuest && <NumberField label="Money you owe people, due within a year" unit={symbol} value={s.otherDebts || null} onChange={(v) => set({ otherDebts: v ?? 0 })} />}
+            <NumberField label="Money you owe people, due within a year" unit={symbol} value={s.otherDebts || null} onChange={(v) => set({ otherDebts: v ?? 0 })} />
+            {copyIn(mine.debts, s.otherDebts, 'what you owe people', (otherDebts) => set({ otherDebts }))}
             <div className="zkt-grid">
               <NumberField label="Bills due now" unit={symbol} value={s.bills || null} onChange={(v) => set({ bills: v ?? 0 })} hint="Such as rent, tax and utilities." />
               <NumberField label="Loan payments in the next 12 months" unit={symbol} value={s.instalments || null} onChange={(v) => set({ instalments: v ?? 0 })}
                 hint="Bank loans and mortgages, without interest." />
             </div>
+          </Card>
+
+          <Card title="Anything else" desc="Add your own lines for what doesn't fit above. Ask a scholar if you aren't sure whether something counts.">
+            {s.extra.map((e, i) => {
+              const change = (patch: Partial<typeof e>) => set({ extra: s.extra.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+              return (
+                <div key={i} className="zkt-gold">
+                  <label className="zkt-field">
+                    <span className="zkt-label">Name</span>
+                    <input className="zkt-input" maxLength={60} value={e.name} placeholder="Such as a savings group" onChange={(ev) => change({ name: ev.target.value })} />
+                  </label>
+                  <NumberField label="Amount" unit={symbol} value={e.amount || null} onChange={(v) => change({ amount: v ?? 0 })} />
+                  <Choices label={`Line ${i + 1}`} value={e.takeOff ? 'off' : 'add'} onChange={(v) => change({ takeOff: v === 'off' })}
+                    options={[{ value: 'add', label: 'Add' }, { value: 'off', label: 'Take off' }]} />
+                  <button type="button" className="zkt-btn" aria-label={`Remove line ${i + 1}`} onClick={() => set({ extra: s.extra.filter((_, j) => j !== i) })}><Trash2 size={15} /> Remove</button>
+                </div>
+              )
+            })}
+            {s.extra.length < 50 && (
+              <button type="button" className="zkt-btn" onClick={() => set({ extra: [...s.extra, { name: '', amount: 0, takeOff: false }] })}><Plus size={15} /> Add a line</button>
+            )}
           </Card>
 
           <Card title="Year and rate" sources={['bukhari1454', 'ibnmajah1792', 'nzfSolar', 'czmCalculator']}>
@@ -507,7 +451,7 @@ export default function ZakatPage() {
               </span>
             </label>
             <NumberField label="Already paid for this year" unit={symbol} value={s.paid || null} onChange={(v) => set({ paid: v ?? 0 })}
-              hint="If paying it lowered your balance, add it back to your cash above, so you work from what you had on your Zakat date." />
+              hint="Count your cash as it was on your Zakat date, before you paid this." />
           </Card>
 
           <div className="zkt-actions">

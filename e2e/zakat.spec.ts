@@ -87,6 +87,35 @@ test('the calculator works before its database update, without saving', async ({
   await expect(page.getByText('Saving is not available yet.')).toBeVisible()
 })
 
+test('nothing from Pencekeep is counted until it is copied in', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /try demo/i }).first().click()
+  await page.waitForURL('**/dashboard')
+  await page.evaluate(() => { history.pushState({}, '', '/zakat'); dispatchEvent(new PopStateEvent('popstate')) })
+  await page.getByLabel('Silver, per gram').fill('275')
+  const result = page.locator('.zkt-result-value')
+  await expect(page.getByText('Enter what you have.')).toBeVisible()
+  await expect(page.locator('.zkt-sum')).toHaveCount(0)
+
+  const copy = page.getByRole('button', { name: /Use your balance in Pencekeep/ })
+  await copy.click()
+  await expect(copy).toHaveCount(0)
+  await expect(page.getByLabel('Cash, bank and wallets')).not.toHaveValue('')
+  await page.getByLabel('Cash, bank and wallets').fill('200000')
+
+  await page.getByRole('button', { name: 'Add a line' }).click()
+  await page.getByPlaceholder('Such as a savings group').fill('Savings group')
+  await page.getByRole('textbox', { name: 'Amount', exact: true }).fill('100000')
+  await expect(page.locator('.zkt-sum')).toContainText('Savings group')
+  await expect(result).toHaveText('৳7,500')
+  await page.getByRole('button', { name: 'Take off' }).click()
+  await expect(page.getByText('so none is due.')).toBeVisible()
+
+  // Another currency is fine too, without the account's own amounts
+  await page.getByLabel('Your country and currency').selectOption('USD')
+  await expect(copy).toHaveCount(0)
+})
+
 test.describe('without an account', () => {
   test.use({ timezoneId: 'Europe/London' })
 

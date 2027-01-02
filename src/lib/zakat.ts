@@ -1,11 +1,9 @@
 import { z } from 'zod'
 import { CURRENCIES } from '@/lib/constants'
 import { isCurrencyCompatible } from '@/lib/householdBridge'
-import { investmentPosition } from '@/lib/investmentAnalytics'
 import { aggregateForType } from '@/lib/ledgerAggregate'
 import { addDaysISO, parseDate, round2 } from '@/lib/utils'
 import type { HouseholdHubSummary } from '@/types/household.types'
-import type { Investment } from '@/types/investment.types'
 import type { PersonWithLedgers } from '@/types/ledger.types'
 
 // Zakat on savings. Scholars differ on several points, so every rule here is a
@@ -48,12 +46,6 @@ const karat = z.number().min(1).max(24)
 const rate = z.number().min(0).max(100)
 
 // Every field falls back on its own, so one bad value never loses the rest
-const investmentRule = z.object({
-  how: z.enum(['full', 'long', 'none', 'amount']),
-  amount: amount.optional(),
-})
-export type InvestmentRule = z.infer<typeof investmentRule>
-
 const settingsSchema = z.object({
   currency: z.string().catch(''),
   basis: z.enum(['silver', 'gold', 'amount']).catch('silver'),
@@ -76,16 +68,9 @@ const settingsSchema = z.object({
   zakatDate: z.string().nullable().catch(null),
   gold: z.array(z.object({ karat, grams: amount, worn: z.boolean() })).catch([]),
   silver: z.array(z.object({ karat, grams: amount })).catch([]),
-  /** null = the balance in the app */
-  cash: optional,
-  otherCash: money,
+  cash: money,
   business: money,
   otherAssets: money,
-  /** Chosen amounts, by person id or `h:` + household id. Missing = the suggested one */
-  lent: z.record(z.string(), amount).catch({}),
-  debts: z.record(z.string(), amount).catch({}),
-  investments: z.record(z.string(), investmentRule).catch({}),
-  /** Typed in by people without an account, whose lists are empty */
   otherLent: money,
   otherInvestments: money,
   otherLongTerm: money,
@@ -93,6 +78,8 @@ const settingsSchema = z.object({
   bills: money,
   instalments: money,
   paid: money,
+  /** The user's own lines */
+  extra: z.array(z.object({ name: z.string().max(60), amount, takeOff: z.boolean() })).max(50).catch([]),
 })
 export type ZakatSettings = z.infer<typeof settingsSchema>
 
@@ -109,9 +96,9 @@ export function readZakatSettings(saved: unknown, currency: string): ZakatSettin
     ...s, currency,
     nisabAmount: null, silverPrice: null, goldPrice: null, priceDate: null,
     silverPriceKarat: quotedKarat(currency), goldPriceKarat: quotedKarat(currency),
-    cash: null, otherCash: 0, business: 0, otherAssets: 0, lent: {}, debts: {}, bills: 0,
+    cash: 0, business: 0, otherAssets: 0, bills: 0,
     otherLent: 0, otherInvestments: 0, otherLongTerm: 0, otherDebts: 0, instalments: 0, paid: 0,
-    investments: Object.fromEntries(Object.entries(s.investments).filter(([, r]) => r.how !== 'amount')),
+    extra: s.extra.map((e) => ({ ...e, amount: 0 })),
   }
 }
 
@@ -129,46 +116,9 @@ export function readGuestZakat(): unknown {
 export const saveGuestZakat = (settings: ZakatSettings) => localStorage.setItem(GUEST_KEY, JSON.stringify(settings))
 export const clearGuestZakat = () => localStorage.removeItem(GUEST_KEY)
 
-export interface ZakatItem {
-  id: string
-  name: string
-  /** All of it */
-  total: number
-  /** What counts unless the user chooses another amount */
-  suggested: number
-  counted: number
-}
-
-export interface ZakatInvestment {
-  id: string
-  name: string
-  category: string | null
-  value: number
-  atCost: boolean
-  /** null = the user still has to say how they hold it */
-  rule: InvestmentRule | null
-  counted: number
-}
-
-export interface ZakatSources {
-  /** null = the user doesn't track a balance */
-  balance: number | null
-  persons?: PersonWithLedgers[]
-  households?: HouseholdHubSummary[]
-  investments?: Investment[]
-  today: string
-}
-
-// Money the user clearly owns whatever the plan. The others depend on why they hold it
-const COUNT_IN_FULL = ['Fixed Deposit', 'Savings Bond']
-
 export interface ZakatResult {
-  cash: number
   gold: number
   silver: number
-  lent: ZakatItem[]
-  debts: ZakatItem[]
-  investments: ZakatInvestment[]
   assets: { label: string; amount: number }[]
   deductions: { label: string; amount: number }[]
   totalAssets: number
@@ -179,7 +129,6 @@ export interface ZakatResult {
   rate: number
   /** Gold is owned but has no price, so it isn't in the total yet */
   missingPrices: ('gold' | 'silver')[]
-  undecided: number
   goldOnly: boolean
   /** null = not known yet */
   isDue: boolean | null
@@ -203,78 +152,35 @@ export function nisabOf(s: ZakatSettings): number | null {
 
 const sum = (values: number[]) => round2(values.reduce((a, b) => a + b, 0))
 
-function item(id: string, name: string, total: number, suggested: number, chosen: Record<string, number>): ZakatItem {
-  // A chosen amount never counts more than what is left of the loan
-  const counted = id in chosen ? Math.min(chosen[id], total) : suggested
-  return { id, name, total: round2(total), suggested: round2(suggested), counted: round2(counted) }
-}
-
-export function computeZakat(s: ZakatSettings, { balance, persons = [], households = [], investments = [], today }: ZakatSources): ZakatResult {
-  const inAYear = addDaysISO(today, s.year === 'lunar' ? 354 : 365)
-  const lent: ZakatItem[] = []
-  const debts: ZakatItem[] = []
-
-  for (const p of persons) {
-    const ledgers = p.ledgers.filter((l) => l.start_date <= today)
-    const payments = p.payments.filter((pay) => pay.payment_date <= today)
-    const of = (type: 'Lent' | 'Debt') => ledgers.filter((l) => l.ledger_type === type)
-    const left = (type: 'Lent' | 'Debt') => aggregateForType(of(type), payments.filter((pay) => pay.ledger_type === type)).remaining
-    const owed = left('Lent')
-    if (owed > 0) lent.push(item(p.id, p.name, owed, owed, s.lent))
-    const owe = left('Debt')
-    if (owe > 0) {
-      // Payments go to what is due first, so what is due later is what remains longest
-      const later = sum(of('Debt').filter((l) => l.due_date && l.due_date > inAYear).map((l) => l.total_amount))
-      debts.push(item(p.id, p.name, owe, Math.max(0, owe - later), s.debts))
-    }
-  }
-  for (const h of households) {
-    if (h.household.status !== 'active' || !isCurrencyCompatible(h.household.currency, s.currency)) continue
-    const id = `h:${h.household.id}`
-    if (h.myBalance > 0) lent.push(item(id, h.household.name, h.myBalance, h.myBalance, s.lent))
-    if (h.myBalance < 0) debts.push(item(id, h.household.name, -h.myBalance, -h.myBalance, s.debts))
-  }
-
-  const held: ZakatInvestment[] = []
-  for (const inv of investments) {
-    if (inv.start_date && inv.start_date > today) continue
-    const all = inv.payments ?? []
-    const payments = all.filter((p) => p.payment_date <= today)
-    if (all.length > 0 && payments.length === 0 && inv.market_value == null) continue
-    const { currentValue, valueIsEstimate } = investmentPosition({
-      ...inv, payments, returns: (inv.returns ?? []).filter((r) => r.return_date <= today),
-    })
-    if (currentValue <= 0) continue
-    const rule = s.investments[inv.id] ?? (COUNT_IN_FULL.includes(inv.category ?? '') ? { how: 'full' as const } : null)
-    const counted = !rule || rule.how === 'none' ? 0
-      : rule.how === 'full' ? currentValue
-        : rule.how === 'long' ? currentValue * (s.longTermShare / 100)
-          : rule.amount ?? 0
-    held.push({ id: inv.id, name: inv.name, category: inv.category, value: currentValue, atCost: valueIsEstimate, rule, counted: round2(counted) })
-  }
-
+/**
+ * Everything counted is typed in by the user. Nobody has to keep all their money
+ * in Pencekeep, so its own numbers never enter the sum by themselves; they are
+ * only offered to copy (pencekeepAmounts below).
+ */
+export function computeZakat(s: ZakatSettings): ZakatResult {
   const goldPrice = purePrice(s, 'gold')
   const silverPrice = purePrice(s, 'silver')
   const countedGold = s.gold.filter((g) => s.countWorn || !g.worn)
   const gold = round2(pureGrams(countedGold) * (goldPrice ?? 0))
   const silver = round2(pureGrams(s.silver) * (silverPrice ?? 0))
-  // Below zero means entries are missing, not that the user owes money
-  const cash = round2(Math.max(0, s.cash ?? balance ?? 0))
+  const extra = (takeOff: boolean) => s.extra.filter((e) => e.takeOff === takeOff)
+    .map((e) => ({ label: e.name.trim() || 'Your own line', amount: e.amount }))
 
   const assets = [
-    { label: 'Cash and bank', amount: cash },
-    { label: 'Other cash', amount: s.otherCash },
+    { label: 'Cash and bank', amount: s.cash },
     { label: 'Gold', amount: gold },
     { label: 'Silver', amount: silver },
-    { label: 'Money owed to you', amount: sum([s.otherLent, ...lent.map((l) => l.counted)]) },
-    { label: 'Investments', amount: sum([s.otherInvestments, s.otherLongTerm * (s.longTermShare / 100), ...held.map((i) => i.counted)]) },
+    { label: 'Money owed to you', amount: s.otherLent },
+    { label: 'Investments', amount: sum([s.otherInvestments, s.otherLongTerm * (s.longTermShare / 100)]) },
     { label: 'Business', amount: s.business },
     { label: 'Other savings', amount: s.otherAssets },
+    ...extra(false),
   ].filter((l) => l.amount > 0)
   const deductions = [
-    { label: 'Money you owe people', amount: sum([s.otherDebts, ...debts.map((d) => d.counted)]) },
+    { label: 'Money you owe people', amount: s.otherDebts },
     { label: 'Bills due now', amount: s.bills },
     { label: 'Loan instalments', amount: s.instalments },
+    ...extra(true),
   ].filter((l) => l.amount > 0)
 
   const totalAssets = sum(assets.map((l) => l.amount))
@@ -289,10 +195,42 @@ export function computeZakat(s: ZakatSettings, { balance, persons = [], househol
   if (!silverPrice && s.silver.some((i) => i.grams > 0)) missingPrices.push('silver')
 
   return {
-    cash, gold, silver, lent, debts, investments: held, assets, deductions, totalAssets, totalDeductions, net, nisab,
-    rate: rateNow, missingPrices, undecided: held.filter((i) => !i.rule).length,
-    goldOnly: gold > 0 && gold === totalAssets, isDue, zakat, left: round2(Math.max(0, zakat - s.paid)),
+    gold, silver, assets, deductions, totalAssets, totalDeductions, net, nisab,
+    rate: rateNow, missingPrices, goldOnly: gold > 0 && gold === totalAssets, isDue, zakat, left: round2(Math.max(0, zakat - s.paid)),
   }
+}
+
+export interface PencekeepSources {
+  /** null = the user doesn't track a balance */
+  balance: number | null
+  persons?: PersonWithLedgers[]
+  households?: HouseholdHubSummary[]
+  currency: string
+  today: string
+}
+
+/** What the account holds, for the user to copy into the calculator if they want to. */
+export function pencekeepAmounts({ balance, persons = [], households = [], currency, today }: PencekeepSources) {
+  const inAYear = addDaysISO(today, 365)
+  let lent = 0
+  let debts = 0
+  for (const p of persons) {
+    const ledgers = p.ledgers.filter((l) => l.start_date <= today)
+    const payments = p.payments.filter((pay) => pay.payment_date <= today)
+    const of = (type: 'Lent' | 'Debt') => ledgers.filter((l) => l.ledger_type === type)
+    const left = (type: 'Lent' | 'Debt') => aggregateForType(of(type), payments.filter((pay) => pay.ledger_type === type)).remaining
+    lent += Math.max(0, left('Lent'))
+    // Payments go to what is due first, so what is due later is what remains longest
+    const later = sum(of('Debt').filter((l) => l.due_date && l.due_date > inAYear).map((l) => l.total_amount))
+    debts += Math.max(0, left('Debt') - later)
+  }
+  for (const h of households) {
+    if (h.household.status !== 'active' || !isCurrencyCompatible(h.household.currency, currency)) continue
+    if (h.myBalance > 0) lent += h.myBalance
+    else debts -= h.myBalance
+  }
+  // A balance below zero means entries are missing, not that the user owes money
+  return { cash: round2(Math.max(0, balance ?? 0)), lent: round2(lent), debts: round2(debts) }
 }
 
 const HIJRI = 'en-u-ca-islamic-umalqura-nu-latn'

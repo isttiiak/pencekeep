@@ -43,7 +43,7 @@ Pencekeep is an open-source personal finance app (part of the [Bustandeen](https
 - CSV import for bank files: column matching, day-first or month-first dates, separate debit and credit columns, category suggestions, duplicate detection
 - Export to Excel (multi-sheet full backup including Transactions with `Event`, Events, Budgets, Recurring Rules, Ledger, Persons, and Investments) or CSV
 - **Total balance (optional):** enter what you have once and it follows your expenses, income, household payments, and (if you want) lent, debt and investments, with a full history. Split it over cash, wallets and banks, and move money between them. No bank connection
-- **Zakat calculator:** works from your balance, lending and investments, with your own prices, purity, minimum and rate, and links to its sources. Also works at `/zakat` without an account
+- **Zakat calculator:** enter what you have, with your own prices, purity, minimum and rate. Each rule links to its source, and amounts from Pencekeep can be copied in. Also works at `/zakat` without an account
 - **Savings goals (optional):** set money aside for something, see what is still free to spend and how much to save each month
 - **Net worth:** your balance, what people owe you and your investments, minus what you owe
 - **Inline expression amount field:** type `60*4` directly into the Amount field and it evaluates live as you type

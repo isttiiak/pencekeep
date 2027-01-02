@@ -216,16 +216,12 @@ export function buildGoalExportRows(goals: SavingsGoal[], entries: SavingsGoalEn
 const trimKarat = (karat: number) => Number(karat.toFixed(2))
 
 export function buildZakatExportRows(s: ZakatSettings) {
-  const { gold, silver, lent, debts, investments, ...values } = s
+  const { gold, silver, extra, ...values } = s
   const rows: { Setting: string; Value: string | number }[] = Object.entries(values)
     .map(([name, value]) => ({ Setting: name, Value: typeof value === 'number' ? value : String(value ?? '') }))
   gold.forEach((g, i) => rows.push({ Setting: `gold ${i + 1}`, Value: `${g.grams} g, ${trimKarat(g.karat)} karat${g.worn ? ', worn' : ''}` }))
   silver.forEach((i, n) => rows.push({ Setting: `silver ${n + 1}`, Value: `${i.grams} g, ${trimKarat(i.karat)} karat` }))
-  for (const [name, map] of Object.entries({ lent, debts, investments })) {
-    for (const [id, v] of Object.entries(map)) {
-      rows.push({ Setting: `${name} ${id}`, Value: typeof v === 'number' ? v : [v.how, v.amount].filter((x) => x !== undefined).join(' ') })
-    }
-  }
+  extra.forEach((e) => rows.push({ Setting: `${e.name || 'own line'} (${e.takeOff ? 'taken off' : 'added'})`, Value: e.amount }))
   return rows.map(sanitizeRow)
 }
 

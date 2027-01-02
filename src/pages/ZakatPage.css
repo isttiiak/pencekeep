@@ -177,7 +177,7 @@
 }
 .zkt-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 14px;
 }
 .zkt-choices {
@@ -219,53 +219,6 @@
   background: var(--selected-bg);
   font-weight: 600;
   color: var(--selected-text);
-}
-.zkt-rows > li {
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
-}
-.zkt-rows > li:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-.zkt-row {
-  display: grid;
-  grid-template-columns: 1fr 150px 96px;
-  align-items: center;
-  gap: 10px;
-}
-.zkt-row .zkt-btn {
-  align-self: center;
-  padding: 8px;
-}
-.zkt-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.zkt-row-name {
-  overflow-wrap: anywhere;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-.zkt-invest {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.zkt-card .zkt-help {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-.zkt-help strong {
-  font-weight: 600;
-  color: var(--text-primary);
 }
 .zkt-gold {
   display: grid;
@@ -343,11 +296,5 @@
 @media (max-width: 480px) {
   .zkt-card {
     padding: 16px;
-  }
-  .zkt-row {
-    grid-template-columns: 1fr 100px;
-  }
-  .zkt-row .zkt-row-text {
-    grid-column: 1 / -1;
   }
 }
