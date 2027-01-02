@@ -17,8 +17,10 @@ export type SmsResult =
   // A payment message, but nothing was spent or earned
   | { kind: 'transfer'; message: string }
 
-const MONEY = String.raw`(tk\.?|bdt|৳|usd|us\$|\$|gbp|£|eur|€|inr|₹|rs\.?)\s*([\d,]+(?:\.\d{1,2})?)`
-const MONEY_AFTER = String.raw`([\d,]+(?:\.\d{1,2})?)\s*(tk\b|taka\b|bdt\b|৳|usd\b|gbp\b|eur\b|inr\b)`
+// The other currencies with a country of their own in lib/region.ts
+export const CODES = 'cad|aud|sgd|myr|rm|aed|dhs|sar|sek|pkr'
+const MONEY = String.raw`(tk\.?|bdt|৳|usd|us\$|\$|gbp|£|eur|€|inr|₹|rs\.?|\b(?:${CODES}))\s*([\d,]+(?:\.\d{1,2})?)`
+const MONEY_AFTER = String.raw`([\d,]+(?:\.\d{1,2})?)\s*(tk\b|taka\b|bdt\b|৳|usd\b|gbp\b|eur\b|inr\b|(?:${CODES})\b)`
 
 // null = the symbol is shared by several currencies, so it proves nothing
 export function currencyOf(symbol: string): string | null {
@@ -28,6 +30,9 @@ export function currencyOf(symbol: string): string | null {
   if (s === 'gbp' || s === '£') return 'GBP'
   if (s === 'eur' || s === '€') return 'EUR'
   if (s === 'inr' || s === '₹') return 'INR'
+  if (s === 'rm') return 'MYR'
+  if (s === 'dhs') return 'AED'
+  if (/^(cad|aud|sgd|myr|aed|sar|sek|pkr)$/.test(s)) return s.toUpperCase()
   return null
 }
 
@@ -75,12 +80,14 @@ function findWallet(text: string, wallets: string[]): string | undefined {
 }
 
 export function findBankAccount(text: string, accounts: string[]): string | undefined {
-  const lower = text.toLowerCase()
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+  const words = ` ${plain(text)} `
   return accounts.find((a) => {
-    const name = a.toLowerCase().replace(/\b(bank|savings|current|account|main|other)\b/g, ' ').replace(/\s+/g, ' ').trim()
-    // "city" alone is also in "electricity" and "Bashundhara City"
-    if (name === 'city') return /\bcity\s*(?:bank|touch)\b/.test(lower)
-    return name.length >= 3 && lower.includes(name)
+    const name = plain(a).replace(/\b(bank|savings|current|account|main|other)\b/g, ' ').replace(/\s+/g, ' ').trim()
+    if (name.length < 2) return false
+    // Whole words: "taxis" is not Axis Bank. "City" and "public" alone mean something else
+    if (name === 'city' || name === 'public') return new RegExp(` ${name} ?(?:bank|touch) `).test(words)
+    return words.includes(` ${name} `) || words.includes(` ${name}bank `)
   })
 }
 

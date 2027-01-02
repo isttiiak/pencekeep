@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 import { useDemoStore } from '@/stores/demoStore'
 import { getActiveCurrency } from './utils'
-import { REGION_PRESETS, regionForCurrency } from './region'
+import { presetForCurrency } from './region'
 
 // The user's own MFS / wallet list and the bank list shared by Card and Bank
 // Transfer. Until a user customises a list, its defaults come from their
-// region's preset (lib/region.ts) — so a BDT user sees bKash/Nagad/Rocket and
-// a USD user sees PayPal/Wise/Revolut. Each stored value is the full ordered,
+// country's preset (lib/region.ts): a BDT user sees bKash/Nagad/Rocket and a
+// GBP user sees PayPal/Revolut/Wise. Each stored value is the full ordered,
 // *visible* list — an item missing from it is hidden; array order is display
 // order. Built-in defaults are just the initial value, not a protected subset,
 // so users can reorder, rename, or hide any entry (including built-ins) and
@@ -66,7 +66,7 @@ function current(kind: PaymentListKind): string[] {
   const demo = useDemoStore.getState()
   const custom = demo.isDemo ? demo.paymentLists[kind] : readDeviceList(kind)
   if (custom) return custom
-  const preset = REGION_PRESETS[regionForCurrency(getActiveCurrency())]
+  const preset = presetForCurrency(getActiveCurrency())
   return [...(kind === 'wallets' ? preset.wallets : preset.bankAccounts)]
 }
 

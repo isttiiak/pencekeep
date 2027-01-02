@@ -850,7 +850,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
       expenses: [],
       settlements: [],
       categories: makeDefaultCategories(id),
-      paymentMethods: makeDefaultPaymentMethods(id),
+      paymentMethods: makeDefaultPaymentMethods(id, v.currency.trim().toUpperCase()),
       paymentRequests: [],
       editRequests: [],
       recurringBills: [],

@@ -490,3 +490,18 @@
     display: none; /* leaves room for the category name */
   }
 }
+
+.dsc-preset-select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-control);
+  background: var(--bg-card);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.dsc-preset-select:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}

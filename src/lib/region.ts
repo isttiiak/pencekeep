@@ -1,8 +1,9 @@
-// Regional presets. Pencekeep is for Bangladesh *and* everyone else: BD users
-// keep bKash/Nagad/Rocket, BD banks and ৳ as first-class defaults, and anyone
-// else gets equally sensible global ones. The region follows the profile's
-// currency (BDT → 'bd'), so changing currency in Profile switches presets, and
-// a user's own customised lists (lib/paymentMethodPrefs.ts) always win.
+// What people pay with, by country. Pencekeep is for Bangladesh *and* everyone
+// else: BD users keep bKash/Nagad/Rocket, BD banks and ৳ as first-class
+// defaults, a chosen set of countries has its own lists, and everyone else gets
+// a global one. The country follows the profile's currency, so changing the
+// currency in Profile switches the lists, and a user's own customised lists
+// (lib/paymentMethodPrefs.ts) always win.
 
 export type Region = 'bd' | 'global'
 
@@ -14,20 +15,102 @@ export function regionForCurrency(currency: string | null | undefined): Region {
 // what PaymentMethodPicker / getMethodGroup use to recognise the group.
 export const WALLET_PREFIX = 'MFS - '
 
-export const REGION_PRESETS = {
-  bd: {
-    walletLabel: 'MFS',
-    walletProviderLabel: 'MFS provider',
-    wallets: ['MFS - bKash', 'MFS - Nagad', 'MFS - Rocket'],
-    bankAccounts: ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Other'],
+export interface PaymentPreset {
+  currency: string | null // null = everywhere without a list of its own
+  country: string
+  walletLabel: string
+  wallets: string[] // most used first: a new household starts with the first two
+  bankAccounts: string[]
+}
+
+// Apple Pay and Google Pay are left out where they only pass on a card: the
+// money leaves the card's bank, and that is what a balance needs to know.
+// Never rename or remove a name once released, or the entries paid with it
+// drop out of the list and its balance splits in two. Adding is fine.
+export const PAYMENT_PRESETS: PaymentPreset[] = [
+  {
+    currency: 'BDT', country: 'Bangladesh', walletLabel: 'MFS',
+    wallets: ['MFS - bKash', 'MFS - Nagad', 'MFS - Rocket', 'MFS - Upay'],
+    bankAccounts: ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Sonali Bank', 'Eastern Bank', 'Other'],
   },
-  global: {
-    walletLabel: 'Wallet',
-    walletProviderLabel: 'Wallet / app',
-    wallets: ['MFS - PayPal', 'MFS - Wise', 'MFS - Revolut', 'MFS - Apple Pay', 'MFS - Google Pay'],
+  {
+    currency: 'INR', country: 'India', walletLabel: 'UPI / wallet',
+    wallets: ['MFS - PhonePe', 'MFS - Google Pay', 'MFS - Paytm'],
+    bankAccounts: ['SBI', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Other'],
+  },
+  {
+    currency: 'PKR', country: 'Pakistan', walletLabel: 'Wallet',
+    wallets: ['MFS - JazzCash', 'MFS - Easypaisa', 'MFS - SadaPay', 'MFS - NayaPay'],
+    bankAccounts: ['HBL', 'Meezan Bank', 'UBL', 'MCB Bank', 'Other'],
+  },
+  {
+    currency: 'USD', country: 'United States', walletLabel: 'Wallet',
+    wallets: ['MFS - Zelle', 'MFS - Venmo', 'MFS - PayPal', 'MFS - Cash App'],
+    bankAccounts: ['Chase', 'Bank of America', 'Wells Fargo', 'Citibank', 'Other'],
+  },
+  {
+    currency: 'CAD', country: 'Canada', walletLabel: 'Wallet',
+    wallets: ['MFS - Interac e-Transfer', 'MFS - PayPal', 'MFS - Wise'],
+    bankAccounts: ['RBC', 'TD Bank', 'Scotiabank', 'BMO', 'CIBC', 'Other'],
+  },
+  {
+    currency: 'GBP', country: 'United Kingdom', walletLabel: 'Wallet',
+    wallets: ['MFS - PayPal', 'MFS - Revolut', 'MFS - Wise'],
+    bankAccounts: ['Monzo', 'Barclays', 'HSBC', 'Lloyds Bank', 'NatWest', 'Other'],
+  },
+  {
+    currency: 'EUR', country: 'Euro area', walletLabel: 'Wallet',
+    wallets: ['MFS - PayPal', 'MFS - Revolut', 'MFS - Wise'],
     bankAccounts: ['Main bank account', 'Savings account', 'Other'],
   },
-} as const
+  {
+    currency: 'SEK', country: 'Sweden', walletLabel: 'Wallet',
+    wallets: ['MFS - Swish', 'MFS - PayPal', 'MFS - Revolut'],
+    bankAccounts: ['Swedbank', 'SEB', 'Nordea', 'Handelsbanken', 'Other'],
+  },
+  {
+    currency: 'AUD', country: 'Australia', walletLabel: 'Wallet',
+    wallets: ['MFS - PayPal', 'MFS - Wise'],
+    bankAccounts: ['CommBank', 'Westpac', 'NAB', 'ANZ', 'Other'],
+  },
+  {
+    currency: 'SGD', country: 'Singapore', walletLabel: 'Wallet',
+    wallets: ['MFS - PayNow', 'MFS - GrabPay', 'MFS - PayLah!'],
+    bankAccounts: ['DBS', 'POSB', 'OCBC', 'UOB', 'Other'],
+  },
+  {
+    currency: 'MYR', country: 'Malaysia', walletLabel: 'E-wallet',
+    wallets: ["MFS - Touch 'n Go", 'MFS - GrabPay', 'MFS - ShopeePay'],
+    bankAccounts: ['Maybank', 'CIMB Bank', 'Public Bank', 'RHB Bank', 'Other'],
+  },
+  {
+    currency: 'AED', country: 'United Arab Emirates', walletLabel: 'Wallet',
+    wallets: ['MFS - e& money', 'MFS - Careem Pay', 'MFS - Payit'],
+    bankAccounts: ['Emirates NBD', 'FAB', 'ADCB', 'Mashreq', 'Dubai Islamic Bank', 'Other'],
+  },
+  {
+    currency: 'SAR', country: 'Saudi Arabia', walletLabel: 'Wallet',
+    wallets: ['MFS - STC Bank'],
+    bankAccounts: ['Al Rajhi Bank', 'SNB', 'Riyad Bank', 'Alinma Bank', 'Other'],
+  },
+]
+
+const GLOBAL_PRESET: PaymentPreset = {
+  currency: null, country: 'Other countries', walletLabel: 'Wallet',
+  wallets: ['MFS - PayPal', 'MFS - Wise', 'MFS - Revolut', 'MFS - Apple Pay', 'MFS - Google Pay'],
+  bankAccounts: ['Main bank account', 'Savings account', 'Other'],
+}
+
+export const ALL_PRESETS = [...PAYMENT_PRESETS, GLOBAL_PRESET]
+
+export function presetForCurrency(currency: string | null | undefined): PaymentPreset {
+  return PAYMENT_PRESETS.find((p) => p.currency === currency) ?? GLOBAL_PRESET
+}
+
+/** What a household in this currency can pay with. The same list as create_household() (050). */
+export function householdMethods(currency: string): string[] {
+  return ['Cash', ...presetForCurrency(currency).wallets.slice(0, 2).map(formatPaymentMethod), 'Card', 'Bank Transfer']
+}
 
 // "MFS - bKash" → "bKash". Everything else is shown as stored.
 export function formatPaymentMethod(method: string): string {

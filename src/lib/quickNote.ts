@@ -3,7 +3,7 @@ import { noteTokens } from '@/lib/categoryKeywords'
 import { guessCategory, type CategoryGuess, type CategoryIndex } from '@/lib/categorySuggest'
 import { parseFlexibleDate, type DateOrder } from '@/lib/flexibleDate'
 import { formatPaymentMethod } from '@/lib/region'
-import { currencyOf, findBankAccount } from '@/lib/smsParse'
+import { CODES, currencyOf, findBankAccount } from '@/lib/smsParse'
 import { addDaysISO, round2 } from '@/lib/utils'
 import type { Category } from '@/types/expense.types'
 
@@ -74,7 +74,7 @@ function takeDate(text: string, ctx: NoteContext): { date: string | null; rest: 
   return { date: null, rest: text }
 }
 
-const SYMBOL = 'tk\\.?|taka|bdt|৳|টাকা|usd|us\\$|\\$|gbp|£|eur|€|inr|₹|rs\\.?'
+const SYMBOL = `tk\\.?|taka|bdt|৳|টাকা|usd|us\\$|\\$|gbp|£|eur|€|inr|₹|rs\\.?|kr|${CODES}`
 const MONEY = new RegExp(
   `(?:(${SYMBOL})\\s*)?(\\d[\\d,]*(?:\\.\\d+)?)(?![\\d.]*\\d)(?:\\s*(k|hajar|hazar|thousand|lakh|lac|হাজার|লাখ)(?![\\p{L}\\p{M}]))?(?:\\s*(/-|/=|(?:${SYMBOL})(?![\\p{L}\\p{M}])))?`,
   'giu',
@@ -117,13 +117,24 @@ function takeAmount(text: string, currency: string): { amount?: number; foreign:
 
 const VIA = '(?:paid\\s+)?(?:via|by|with|using|through|from|in|on)\\s+(?:my\\s+)?'
 const AFTER = '(?:\\s+(?:e|te|diye|theke|payment|দিয়ে))?'
+// How people write a wallet's name in a note
+const SPELLINGS: Record<string, string> = {
+  bkash: 'bkash|bikash|b-kash|বিকাশ',
+  'google pay': 'google ?pay|gpay',
+  phonepe: 'phone ?pe',
+  easypaisa: 'easy ?paisa',
+  'interac e-transfer': 'interac(?: e-?transfer)?|e-?transfer',
+  "touch 'n go": "touch ?[’']?n[’']? ?go|tng",
+  grabpay: 'grab ?pay',
+  'e& money': 'e& ?money',
+}
 const NOT_A_PAYMENT_CARD = /\b(?:gift|sim|metro|birthday|wedding|eid|graphics|memory|sd|id|business|greeting|invitation)\s+cards?\b/i
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function takePayment(text: string, ctx: NoteContext): { method?: string; account?: string; rest: string } {
   for (const wallet of ctx.wallets) {
     const name = formatPaymentMethod(wallet)
-    const spelling = name.toLowerCase() === 'bkash' ? 'bkash|bikash|b-kash|বিকাশ' : escape(name)
+    const spelling = SPELLINGS[name.toLowerCase()] ?? escape(name)
     if (!word(spelling).test(text)) continue
     // "bKash charge 15" is what it was for, as well as how it was paid
     const isSubject = word(`(?:${spelling})\\s+(?:cash ?out|charge|fee|send money)`).test(text)

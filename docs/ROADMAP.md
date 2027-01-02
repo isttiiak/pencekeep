@@ -126,6 +126,8 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
       checked against past entries. Starting categories that cover everyday spending, offered to existing accounts under Data
       Preferences. Needs migration `047` for new accounts only.
 - [x] **3.22 Tidy categories.** Merge several into one, no more "(general)", most used first in the picker. Needs migration `048`.
+- [x] **3.23 Lists by country.** Payment options for 13 currencies and starting categories that fit the country, also in
+      households. Needs migration `050`; `049` only tidies grants.
 
 ### Later
 

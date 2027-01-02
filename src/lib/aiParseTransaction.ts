@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { groqChat } from '@/lib/groq'
-import { BANK_ACCOUNTS, getMethodGroup } from '@/lib/constants'
+import { getMethodGroup } from '@/lib/constants'
 import { getBankAccounts, getMfsProviders } from '@/lib/paymentMethodPrefs'
-import { formatPaymentMethod } from '@/lib/region'
+import { formatPaymentMethod, presetForCurrency } from '@/lib/region'
 import { getActiveCurrency, round2 } from '@/lib/utils'
 import type { Category } from '@/types/expense.types'
 import type { FinEvent } from '@/types/event.types'
@@ -56,12 +56,12 @@ function isValidIsoDate(value: string): boolean {
 function defaultPaymentMethods(): string[] {
   const mfs = typeof localStorage !== 'undefined'
     ? getMfsProviders()
-    : ['MFS - bKash', 'MFS - Nagad', 'MFS - Rocket']
+    : presetForCurrency(getActiveCurrency()).wallets
   return ['Cash', 'Card', 'Bank Transfer', ...mfs]
 }
 
 function defaultBankAccounts(): string[] {
-  return typeof localStorage !== 'undefined' ? getBankAccounts() : [...BANK_ACCOUNTS]
+  return typeof localStorage !== 'undefined' ? getBankAccounts() : presetForCurrency(getActiveCurrency()).bankAccounts
 }
 
 export function extractJsonObject(raw: string): Record<string, unknown> | null {

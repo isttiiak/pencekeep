@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildCategoryIndex } from '@/lib/categorySuggest'
 import { DEFAULT_CATEGORIES } from '@/lib/constants'
+import { presetForCurrency } from '@/lib/region'
 import { completeDraft, readNote, type NoteContext } from '@/lib/quickNote'
 
 const ctx: NoteContext = {
@@ -111,5 +112,32 @@ describe('completeDraft', () => {
     expect(completeDraft(null, 'hello there', ctx)).toBeNull()
     expect(completeDraft(null, 'zorpa 10 usd', ctx)).toMatchObject({ foreign: 'USD', draft: { description: 'Zorpa' } })
     expect(completeDraft(null, 'lunch', ctx)?.draft).toMatchObject({ description: 'Lunch', category_id: 'Food' })
+  })
+})
+
+describe('paying in other countries', () => {
+  const read = (note: string, currency: string) => {
+    const { wallets, bankAccounts } = presetForCurrency(currency)
+    return readNote(note, { ...ctx, currency, wallets, bankAccounts })
+  }
+
+  it.each([
+    ['lunch 120 swish', 'SEK', 120, 'MFS - Swish', 'Swish'],
+    ['coffee 45 kr', 'SEK', 45, undefined, undefined],
+    ['RM 15 nasi lemak tng', 'MYR', 15, "MFS - Touch 'n Go", "Touch 'n Go"],
+    ['groceries 800 gpay', 'INR', 800, 'MFS - Google Pay', 'Google Pay'],
+    ['dinner 30 cash app', 'USD', 30, 'MFS - Cash App', 'Cash App'],
+    ['taxi 25 aed by mashreq card', 'AED', 25, 'Card', 'Mashreq'],
+    ['taxis 40 by card', 'INR', 40, 'Card', undefined],
+    ['rent 900 td bank transfer', 'CAD', 900, 'Bank Transfer', 'TD Bank'],
+  ])('reads "%s"', (note, currency, amount, method, account) => {
+    const { draft, foreign } = read(note, currency)
+    expect(foreign).toBeNull()
+    expect([draft.amount, draft.payment_method, draft.account]).toEqual([amount, method, account])
+  })
+
+  it('does not take another currency for this one', () => {
+    expect(read('hotel 200 aed', 'BDT')).toMatchObject({ foreign: 'AED' })
+    expect(read('confirm 12 items 300', 'BDT').foreign).toBeNull()
   })
 })

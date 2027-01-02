@@ -8,7 +8,7 @@ import {
   buildPaymentOptions, getBankMethod, setBankMethod, SOURCE_ICONS, sourceKey, toPaymentOption,
 } from '@/lib/paymentSource'
 import type { BankMethod, MoneyDirection, PaymentOption } from '@/lib/paymentSource'
-import { REGION_PRESETS, regionForCurrency, WALLET_PREFIX } from '@/lib/region'
+import { presetForCurrency, WALLET_PREFIX } from '@/lib/region'
 import { getActiveCurrency } from '@/lib/utils'
 import './PaymentMethodPicker.css'
 
@@ -29,7 +29,7 @@ const BANK_METHODS: { value: BankMethod; label: string }[] = [
   { value: 'Bank Transfer', label: 'Transfer' },
 ]
 // Long lists fold after this many, but never to hide a single option
-const FOLD_AT = 9
+const FOLD_AT = 10
 
 const reveal = {
   initial: { opacity: 0, height: 0 },
@@ -43,7 +43,7 @@ export default function PaymentMethodPicker({
   method, account, onMethodChange, onAccountChange, direction = 'out', label, placeOnly = false,
 }: PaymentMethodPickerProps) {
   const labelId = useId()
-  const preset = REGION_PRESETS[regionForCurrency(getActiveCurrency())]
+  const preset = presetForCurrency(getActiveCurrency())
   const { wallets, banks } = usePaymentLists()
   const [initial] = useState({ method, account })
   const [showAll, setShowAll] = useState(false)
@@ -155,8 +155,8 @@ export default function PaymentMethodPicker({
                 ))}
               </div>
               <input className="pmp-add-input" autoFocus maxLength={40} value={newName}
-                aria-label={newKind === 'wallet' ? `${preset.walletProviderLabel} name` : 'Bank account name'}
-                placeholder={newKind === 'wallet' ? `${preset.walletProviderLabel} name…` : 'Bank account name…'}
+                aria-label={newKind === 'wallet' ? `${preset.walletLabel} name` : 'Bank account name'}
+                placeholder={newKind === 'wallet' ? `${preset.walletLabel} name…` : 'Bank account name…'}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter') return

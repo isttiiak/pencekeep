@@ -59,23 +59,23 @@ describe('payment lists and the account', () => {
 
   it('brings added banks and wallets back after signing out and in', async () => {
     await load()
-    setBankAccounts([...getBankAccounts(), 'Eastern Bank'])
-    setMfsProviders([...getMfsProviders(), 'MFS - Upay'])
+    setBankAccounts([...getBankAccounts(), 'Trust Bank'])
+    setMfsProviders([...getMfsProviders(), 'MFS - Tap'])
     await settle()
 
     signOut()
-    expect(getBankAccounts()).not.toContain('Eastern Bank')
+    expect(getBankAccounts()).not.toContain('Trust Bank')
 
     await load()
-    expect(getBankAccounts()).toContain('Eastern Bank')
-    expect(getMfsProviders()).toContain('MFS - Upay')
+    expect(getBankAccounts()).toContain('Trust Bank')
+    expect(getMfsProviders()).toContain('MFS - Tap')
   })
 
   it('uploads a list from before, without losing what the account has', async () => {
-    localStorage.setItem('pencekeep_account_list', JSON.stringify({ BankAccounts: ['Prime Bank', 'Eastern Bank', 'Other'] }))
+    localStorage.setItem('pencekeep_account_list', JSON.stringify({ BankAccounts: ['Prime Bank', 'Trust Bank', 'Other'] }))
     server.row.payment_banks = ['Prime Bank', 'Pubali Bank', 'Other']
     await load()
-    expect(server.row.payment_banks).toEqual(['Prime Bank', 'Pubali Bank', 'Eastern Bank', 'Other'])
+    expect(server.row.payment_banks).toEqual(['Prime Bank', 'Pubali Bank', 'Trust Bank', 'Other'])
     expect(getBankAccounts()).toEqual(server.row.payment_banks)
     expect(server.sent).toHaveLength(1)
     expect(server.sent[0]).not.toHaveProperty('payment_wallets')

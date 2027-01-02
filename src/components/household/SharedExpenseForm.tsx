@@ -8,6 +8,7 @@ import { isAIReady } from '@/lib/groq'
 import { useAISettingsVersion } from '@/lib/aiKeySync'
 import { parseNaturalLanguageSharedExpense } from '@/lib/aiParseSharedExpense'
 import { scaleIn } from '@/lib/animations'
+import { householdMethods } from '@/lib/region'
 import { round2, toISODateString } from '@/lib/utils'
 import {
   canLogExpenseForOthers,
@@ -47,8 +48,6 @@ const FALLBACK_CATEGORIES = [
   'Travel',
   'Other',
 ] as const
-
-const BUILTIN_METHODS = ['Cash', 'bKash', 'MFS', 'Bank Transfer'] as const
 
 interface SharedExpenseFormProps {
   household: Household
@@ -118,7 +117,7 @@ export default function SharedExpenseForm({
     const seen = new Set<string>()
     const out: string[] = []
     for (const raw of [
-      ...BUILTIN_METHODS,
+      ...householdMethods(household.currency),
       ...paymentMethods.map((pm) => pm.name),
       ...(editing?.payment_method ? [editing.payment_method] : []),
     ]) {
@@ -131,13 +130,13 @@ export default function SharedExpenseForm({
       }
     }
     return out
-  }, [paymentMethods, editing?.payment_method])
+  }, [household.currency, paymentMethods, editing?.payment_method])
 
   const [paymentMethod, setPaymentMethod] = useState<string>(() => {
     if (editing) return editing.payment_method ?? ''
     const remembered = getLastHouseholdPaymentMethod(household.id)
     if (!remembered) return ''
-    const matched = [...BUILTIN_METHODS, ...paymentMethods.map((p) => p.name)]
+    const matched = [...householdMethods(household.currency), ...paymentMethods.map((p) => p.name)]
       .find((m) => m.trim().toLowerCase() === remembered.trim().toLowerCase())
     return matched ?? ''
   })

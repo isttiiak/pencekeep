@@ -100,13 +100,13 @@ describe('PaymentMethodPicker', () => {
   it('shows an old entry as it was saved, without changing it', async () => {
     const user = userEvent.setup()
     const spy = vi.fn()
-    const { unmount } = render(<PickerHarness initialMethod="MFS - Upay" initialAccount="Upay" onChange={spy} />)
-    expect(chip('Upay')).toHaveAttribute('aria-pressed', 'true')
+    const { unmount } = render(<PickerHarness initialMethod="MFS - Tap" initialAccount="Tap" onChange={spy} />)
+    expect(chip('Tap')).toHaveAttribute('aria-pressed', 'true')
 
     // Still there to go back to after trying another option
     await user.click(chip('Cash'))
-    await user.click(chip('Upay'))
-    expect(spy).toHaveBeenLastCalledWith({ method: 'MFS - Upay', account: 'Upay' })
+    await user.click(chip('Tap'))
+    expect(spy).toHaveBeenLastCalledWith({ method: 'MFS - Tap', account: 'Tap' })
     unmount()
     spy.mockClear()
 
@@ -125,9 +125,9 @@ describe('PaymentMethodPicker', () => {
     render(<form onSubmit={onSubmit}><PickerHarness onChange={spy} /></form>)
 
     await user.click(chip('Add'))
-    await user.type(screen.getByRole('textbox', { name: 'MFS provider name' }), 'Upay{Enter}')
-    expect(spy).toHaveBeenLastCalledWith({ method: 'MFS - Upay', account: 'Upay' })
-    expect(getMfsProviders()).toContain('MFS - Upay')
+    await user.type(screen.getByRole('textbox', { name: 'MFS name' }), 'Tap{Enter}')
+    expect(spy).toHaveBeenLastCalledWith({ method: 'MFS - Tap', account: 'Tap' })
+    expect(getMfsProviders()).toContain('MFS - Tap')
 
     await user.click(chip('Add'))
     await user.click(within(screen.getByRole('group', { name: 'What to add' })).getByRole('button', { name: 'Bank' }))
@@ -138,7 +138,7 @@ describe('PaymentMethodPicker', () => {
 
     // A name that is already listed is selected, not added twice
     await user.click(chip('Add'))
-    await user.type(screen.getByRole('textbox', { name: 'MFS provider name' }), 'bkash{Enter}')
+    await user.type(screen.getByRole('textbox', { name: 'MFS name' }), 'bkash{Enter}')
     expect(spy).toHaveBeenLastCalledWith({ method: 'MFS - bKash', account: 'bKash' })
     expect(getMfsProviders().filter((m) => m.toLowerCase() === 'mfs - bkash')).toHaveLength(1)
     expect(onSubmit).not.toHaveBeenCalled()

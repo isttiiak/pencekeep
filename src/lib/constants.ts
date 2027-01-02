@@ -11,6 +11,7 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Bus Fare',                  main_group: 'Transport',      type: 'Expense' as const },
   { name: 'Uber/Pathao',               main_group: 'Transport',      type: 'Expense' as const },
   { name: 'Other Transport',           main_group: 'Transport',      type: 'Expense' as const },
+  { name: 'Travel',                    main_group: 'Transport',      type: 'Expense' as const },
   { name: 'Rent',                      main_group: 'Housing',        type: 'Expense' as const },
   { name: 'Household',                 main_group: 'Household',      type: 'Expense' as const },
   { name: 'Phone Bill',                main_group: 'Utility',        type: 'Expense' as const },
@@ -28,10 +29,21 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Others',                    main_group: 'Others',         type: 'Expense' as const },
   { name: 'Cashout Charge',            main_group: 'Others',         type: 'Expense' as const },
   { name: 'Salary',                    main_group: 'Income',         type: 'Income' as const },
-  { name: 'Savings',                   main_group: 'Income',         type: 'Income' as const },
+  { name: 'Freelance',                 main_group: 'Income',         type: 'Income' as const },
   { name: 'Business',                  main_group: 'Income',         type: 'Income' as const },
+  { name: 'Family Support Received',   main_group: 'Income',         type: 'Income' as const },
   { name: 'Gift Received',             main_group: 'Income',         type: 'Income' as const },
 ] as const
+
+// What a new account outside Bangladesh gets on top of the shared list (050), by currency
+export const LOCAL_CATEGORIES: { currencies: string[]; name: string; main_group: string }[] = [
+  { currencies: ['INR'], name: 'Auto Rickshaw', main_group: 'Transport' },
+  { currencies: ['PKR'], name: 'Rickshaw Fare', main_group: 'Transport' },
+  { currencies: ['INR', 'PKR'], name: 'House Help', main_group: 'Household' },
+  { currencies: ['GBP'], name: 'Council Tax', main_group: 'Housing' },
+  { currencies: ['USD', 'CAD', 'AUD', 'MYR', 'AED', 'SAR'], name: 'Car & Parking', main_group: 'Transport' },
+  { currencies: ['AED', 'SAR'], name: 'Visa & Documents', main_group: 'Others' },
+]
 
 export const PAYMENT_METHODS = [
   'Cash',
@@ -57,12 +69,8 @@ export const ACCOUNTS = [
 ] as const
 export type Account = (typeof ACCOUNTS)[number]
 
-// Card and Bank Transfer both draw from the same real-world set of bank
-// accounts — there's no reason to make a user maintain "BRAC Bank Savings"
-// as two separate custom entries. This is the single shared default list;
-// user customization (add/hide/reorder) is also shared via
-// lib/paymentMethodPrefs.ts's `getBankAccounts()`/`setBankAccounts()`.
-export const BANK_ACCOUNTS = ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Other'] as Account[]
+// The accounts come from the user's own list (lib/paymentMethodPrefs.ts), not from here
+const BANK_ACCOUNTS = ['BRAC Bank Savings', 'Islami Bank', 'Prime Bank', 'Dutch Bangla Bank', 'City Bank', 'Other'] as Account[]
 
 // UI grouping: method group → specific methods + default accounts
 export const PAYMENT_METHOD_GROUPS = {

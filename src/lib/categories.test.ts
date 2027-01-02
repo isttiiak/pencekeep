@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { existingGroupName, findSameCategory, categoryLabel, missingCategories, readableCategoryError } from './categories'
-import { DEFAULT_CATEGORIES } from './constants'
+import { DEFAULT_CATEGORIES, LOCAL_CATEGORIES } from './constants'
 import type { Category } from '@/types/expense.types'
 
 const cats = [
@@ -41,12 +41,19 @@ describe('categories', () => {
     expect(names(own, true)).not.toContain('Groceries')
     expect(names(own, true)).not.toContain('Rent')
     expect(names(own, false)).not.toContain('Refund')
-    expect(names([...DEFAULT_CATEGORIES] as unknown as Category[], false)).toEqual(['Travel'])
+    expect(names([...DEFAULT_CATEGORIES] as unknown as Category[], false)).toEqual(['Insurance'])
+    expect(names(own, false)).not.toContain('Council Tax')
+    expect(names(own, false, 'GBP')[0]).toBe('Council Tax')
   })
 
   it('keeps the starting list the same in the app and the database', () => {
-    const sql = readFileSync('supabase/migrations/047_better_default_categories.sql', 'utf8').split('-- Everywhere else')[0]
-    const rows = [...sql.matchAll(/\(p_user_id, '([^']+)',\s+'([^']+)',\s+'(\w+)'/g)].map(([, name, main_group, type]) => ({ name, main_group, type }))
+    const sql = readFileSync('supabase/migrations/050_country_presets.sql', 'utf8')
+    const bangladesh = sql.split('── 2.')[0]
+    const rows = [...bangladesh.matchAll(/\(p_user_id, '([^']+)',\s+'([^']+)',\s+'(\w+)'/g)].map(([, name, main_group, type]) => ({ name, main_group, type }))
     expect(rows).toEqual(DEFAULT_CATEGORIES)
+
+    const local = [...sql.matchAll(/\(ARRAY\[([^\]]+)\], '([^']+)', '([^']+)'\)/g)]
+      .map(([, currencies, name, main_group]) => ({ currencies: currencies.replace(/[' ]/g, '').split(','), name, main_group }))
+    expect(local).toEqual(LOCAL_CATEGORIES)
   })
 })

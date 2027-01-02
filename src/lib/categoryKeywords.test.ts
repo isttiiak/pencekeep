@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { buildCategoryIndex, suggestCategory } from '@/lib/categorySuggest'
-import { DEFAULT_CATEGORIES } from '@/lib/constants'
+import { readFileSync } from 'node:fs'
+import { DEFAULT_CATEGORIES, LOCAL_CATEGORIES } from '@/lib/constants'
 
 type Cat = { id: string; name: string; main_group: string; type: 'Expense' | 'Income' }
 const list = (items: readonly { name: string; main_group: string; type: 'Expense' | 'Income' }[]): Cat[] =>
   items.map((c) => ({ ...c, id: c.name }))
 
 const BD = list(DEFAULT_CATEGORIES)
-const GLOBAL = list([
-  ['Groceries', 'Food'], ['Restaurants', 'Food'], ['Coffee', 'Food'], ['Rent', 'Housing'],
-  ['Electricity & Water', 'Utility'], ['Phone Bill', 'Utility'], ['Internet Bill', 'Utility'],
-  ['Public Transport', 'Transport'], ['Taxi / Rideshare', 'Transport'], ['Fuel', 'Transport'],
-  ['Medical', 'Medical'], ['Education', 'Education'], ['Entertainment', 'Entertainment'],
-  ['Subscriptions', 'Lifestyle'], ['Personal Care', 'Lifestyle'], ['Shopping', 'Shopping'],
-  ['Family Support', 'Giving'], ['Gift', 'Giving'], ['Donate', 'Giving'], ['Others', 'Others'],
-].map(([name, main_group]) => ({ name, main_group, type: 'Expense' as const })))
+const SQL = readFileSync('supabase/migrations/050_country_presets.sql', 'utf8').split('── 2.')[1]
+const SHARED = [...SQL.matchAll(/\(p_user_id, '([^']+)',\s+'([^']+)',\s+'(Expense|Income)'/g)]
+  .map(([, name, main_group, type]) => ({ name, main_group, type: type as 'Expense' | 'Income' }))
+const GLOBAL = list(SHARED)
+const inCountry = (currency: string) => list([
+  ...SHARED, ...LOCAL_CATEGORIES.filter((c) => c.currencies.includes(currency)).map((c) => ({ ...c, type: 'Expense' as const })),
+])
 
 const empty = buildCategoryIndex([])
 const guess = (text: string, cats: Cat[], type: 'Expense' | 'Income' = 'Expense') => suggestCategory(text, type, cats, empty)
@@ -39,19 +39,19 @@ const BD_NOTES: [string, string | null][] = [
   ['panjabi for Eid', 'Shopping'], ['new shoes', 'Shopping'], ['Daraz order', 'Shopping'], ['phone case', 'Shopping'],
   ['new phone', 'Shopping'], ['attar', 'Personal Care'], ['zakat', 'Donate'], ['mosque donation', 'Donate'],
   ['birthday gift for Rafi', 'Gift'], ['sent to parents', 'Family Support'], ['bua salary', 'Household'],
-  ['detergent', 'Household'], ['cash out charge', 'Cashout Charge'], ['petrol', 'Other Transport'], ['hotel in Sylhet', null], ['laundry', 'Household'],
+  ['detergent', 'Household'], ['cash out charge', 'Cashout Charge'], ['petrol', 'Other Transport'], ['hotel in Sylhet', 'Travel'], ['auto', 'Rickshaw Fare'], ['laundry', 'Household'],
   // Nothing to go on, so no guess
   ['Rahim', null], ['something', null], ['500', null], ['office', null], ['others', null],
 ]
 const GLOBAL_NOTES: [string, string | null][] = [
   ['Tesco', 'Groceries'], ['weekly shop at Lidl', 'Groceries'], ['lunch', 'Restaurants'], ['Starbucks', 'Coffee'],
   ['Uber to airport', 'Taxi / Rideshare'], ['Uber Eats', 'Restaurants'], ['bus pass', 'Public Transport'],
-  ['monthly rent', 'Rent'], ['electricity', 'Electricity & Water'], ['gym membership', 'Personal Care'],
+  ['monthly rent', 'Rent'], ['electricity', 'Electricity, Gas & Water'], ['chips', 'Snacks'], ['health insurance', 'Insurance'], ['visa fee', 'Travel'], ['gas', 'Fuel'], ['maid', 'Household'], ['gym membership', 'Personal Care'],
   ['Spotify', 'Subscriptions'], ['pharmacy', 'Medical'], ['cinema tickets', 'Entertainment'], ['gas station', 'Fuel'],
   ['textbooks', 'Education'], ['jeans', 'Shopping'], ['SIM top up', 'Phone Bill'], ['money sent home', 'Family Support'],
 ]
 const INCOME_NOTES: [string, string | null][] = [
-  ['December salary', 'Salary'], ['বেতন', 'Salary'], ['Upwork payment', 'Business'], ['Eid salami', 'Gift Received'],
+  ['December salary', 'Salary'], ['বেতন', 'Salary'], ['Upwork payment', 'Freelance'], ['from parents', 'Family Support Received'], ['Eid salami', 'Gift Received'],
   ['refund from Daraz', null], ['from Rahim', null],
 ]
 
@@ -62,6 +62,20 @@ describe('suggestCategory with no past entries', () => {
   it('sorts everyday notes into the Bangladesh categories', () => expect(wrong(BD_NOTES, BD)).toEqual([]))
   it('sorts everyday notes into the global categories', () => expect(wrong(GLOBAL_NOTES, GLOBAL)).toEqual([]))
   it('sorts income', () => expect(wrong(INCOME_NOTES, BD, 'Income')).toEqual([]))
+
+  it('knows the words and categories of each country', () => {
+    const cases: Record<string, [string, string][]> = {
+      INR: [['auto to station', 'Auto Rickshaw'], ['maid salary', 'House Help'], ['Blinkit order', 'Groceries'], ['Ola cab', 'Taxi / Rideshare'], ['Jio recharge', 'Phone Bill']],
+      PKR: [['rickshaw', 'Rickshaw Fare'], ['K-Electric', 'Electricity, Gas & Water'], ['Careem', 'Taxi / Rideshare']],
+      GBP: [['council tax', 'Council Tax'], ['Waitrose', 'Groceries'], ['oyster top up', 'Public Transport']],
+      USD: [['parking', 'Car & Parking'], ['gas', 'Fuel'], ['Kroger', 'Groceries']],
+      AED: [['Emirates ID', 'Visa & Documents'], ['Talabat', 'Restaurants'], ['DEWA', 'Electricity, Gas & Water']],
+      SAR: [['iqama renewal', 'Visa & Documents'], ['HungerStation', 'Restaurants']],
+      MYR: [['toll', 'Car & Parking'], ['99 speedmart', 'Groceries'], ['GrabFood', 'Restaurants']],
+      SEK: [['ICA', 'Groceries']],
+    }
+    for (const [currency, notes] of Object.entries(cases)) expect(wrong(notes, inCountry(currency)), currency).toEqual([])
+  })
 
   it('copes with a list that grew by itself', () => {
     const own = list([

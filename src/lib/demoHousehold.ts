@@ -1,3 +1,4 @@
+import { householdMethods } from '@/lib/region'
 import type { HouseholdCategory, HouseholdDetail, HouseholdPaymentMethod } from '@/types/household.types'
 import type { AppNotification } from '@/types/notification.types'
 
@@ -18,13 +19,6 @@ export const DEFAULT_HOUSEHOLD_CATEGORY_NAMES = [
   'Other',
 ] as const
 
-export const DEFAULT_HOUSEHOLD_PAYMENT_METHOD_NAMES = [
-  'Cash',
-  'bKash',
-  'MFS',
-  'Bank Transfer',
-] as const
-
 export function makeDefaultCategories(householdId: string): HouseholdCategory[] {
   return DEFAULT_HOUSEHOLD_CATEGORY_NAMES.map((name, idx) => ({
     id: `${householdId}-cat-${idx + 1}`,
@@ -36,8 +30,8 @@ export function makeDefaultCategories(householdId: string): HouseholdCategory[] 
   }))
 }
 
-export function makeDefaultPaymentMethods(householdId: string): HouseholdPaymentMethod[] {
-  return DEFAULT_HOUSEHOLD_PAYMENT_METHOD_NAMES.map((name, idx) => ({
+export function makeDefaultPaymentMethods(householdId: string, currency = 'BDT'): HouseholdPaymentMethod[] {
+  return householdMethods(currency).map((name, idx) => ({
     id: `${householdId}-pm-${idx + 1}`,
     household_id: householdId,
     name,

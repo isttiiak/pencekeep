@@ -32,6 +32,7 @@ const CATEGORY_ICON_MAP: Record<string, string> = {
   Salary: '💰', Savings: '🏦', Business: '💼', 'Gift Received': '🎀',
   Groceries: '🛒', Snacks: '🍪', 'Other Transport': '🚆', 'Public Transport': '🚆', 'Taxi / Rideshare': '🚕', Fuel: '⛽', Travel: '✈️',
   Rent: '🏠', Household: '🧹', 'Electricity Bill': '💡', 'Electricity & Water': '💡', 'Electricity, Gas & Water': '💡',
+  Insurance: '🛡️', 'Car & Parking': '🚗', 'Auto Rickshaw': '🛺', 'Council Tax': '🏛️', 'House Help': '🧹', 'Visa & Documents': '🛂',
   'Personal Care': '🧴', Subscriptions: '🔁', 'Family Support': '👪', 'Family Support Received': '👪',
   'Bank & Transfer Fees': '💸', Scholarship: '🎓', Freelance: '💻', Refund: '↩️',
 }

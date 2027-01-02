@@ -19,7 +19,7 @@ import ErrorBanner from '@/components/common/ErrorBanner'
 import SelectDropdown from '@/components/common/SelectDropdown'
 import { fadeUp } from '@/lib/animations'
 import { DemoBlockedError } from '@/hooks/useDemoGuard'
-import { REGION_PRESETS, regionForCurrency, formatPaymentMethod, WALLET_PREFIX, type Region } from '@/lib/region'
+import { ALL_PRESETS, presetForCurrency, formatPaymentMethod, WALLET_PREFIX } from '@/lib/region'
 import { getActiveCurrency } from '@/lib/utils'
 import { useIsExpensesOnly } from '@/hooks/useTrackingMode'
 import type { Category } from '@/types/expense.types'
@@ -53,7 +53,7 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
   const [merging, setMerging] = useState<Category | null>(null)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [addingSuggestion, setAddingSuggestion] = useState<string | null>(null)
-  const suggestions = missingCategories(categories, !isExpensesOnly)
+  const suggestions = missingCategories(categories, !isExpensesOnly, getActiveCurrency())
 
   const grouped = useMemo(() => {
     const map: Record<string, Category[]> = {}
@@ -528,22 +528,26 @@ function PaymentMethodsTab() {
   const { wallets: mfsProviders, banks: bankAccounts } = usePaymentLists()
 
   // Defaults follow the currency, but e.g. a Bangladeshi student abroad on USD
-  // may still pay home through bKash — so either preset can be loaded by hand.
-  function loadPreset(region: Region) {
-    setMfsProviders([...REGION_PRESETS[region].wallets])
-    setBankAccounts([...REGION_PRESETS[region].bankAccounts])
+  // may still pay home through bKash, so any country's list can be loaded by hand.
+  const preset = presetForCurrency(getActiveCurrency())
+  const [country, setCountry] = useState(preset.country)
+  function loadPreset() {
+    const chosen = ALL_PRESETS.find((p) => p.country === country) ?? preset
+    setMfsProviders([...chosen.wallets])
+    setBankAccounts([...chosen.bankAccounts])
   }
-  const preset = REGION_PRESETS[regionForCurrency(getActiveCurrency())]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="dsc-tag-card" style={{ padding: '10px 12px', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)', flex: '1 1 220px' }}>
-          Start from a preset. This replaces both lists below, and you can edit freely afterwards.
+          Start from a country's list. This replaces both lists below, and you can edit them afterwards.
         </span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn-ghost" onClick={() => loadPreset('bd')}>🇧🇩 Bangladesh (bKash, Nagad…)</button>
-          <button type="button" className="btn-ghost" onClick={() => loadPreset('global')}>🌍 Global (PayPal, Wise…)</button>
+          <select className="dsc-preset-select" aria-label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
+            {ALL_PRESETS.map((p) => <option key={p.country} value={p.country}>{p.country}</option>)}
+          </select>
+          <button type="button" className="btn-ghost" onClick={loadPreset}>Use this list</button>
         </div>
       </div>
 

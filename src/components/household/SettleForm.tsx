@@ -5,6 +5,7 @@ import { Check, Copy, Lock, Plus, X } from 'lucide-react'
 import ReceiptUploader from '@/components/common/ReceiptUploader'
 import SmartAmountInput from '@/components/common/SmartAmountInput'
 import { scaleIn } from '@/lib/animations'
+import { householdMethods } from '@/lib/region'
 import { round2, toISODateString } from '@/lib/utils'
 import {
   computeExtra,
@@ -31,8 +32,6 @@ import type {
   HouseholdPaymentMethod,
   HouseholdSettlement,
 } from '@/types/household.types'
-
-const BUILTIN_METHODS = ['Cash', 'bKash', 'MFS', 'Bank Transfer'] as const
 
 export interface SettleFormInitial {
   from?: string
@@ -127,7 +126,7 @@ export default function SettleForm({
   const availableMethods = useMemo(() => {
     const seen = new Set<string>()
     const out: string[] = []
-    for (const name of [...BUILTIN_METHODS, ...paymentMethods.map((pm) => pm.name), changing?.payment_method ?? '']) {
+    for (const name of [...householdMethods(household.currency), ...paymentMethods.map((pm) => pm.name), changing?.payment_method ?? '']) {
       const clean = name.trim()
       if (!clean) continue
       const lower = clean.toLowerCase()
@@ -137,13 +136,13 @@ export default function SettleForm({
       }
     }
     return out
-  }, [paymentMethods, changing])
+  }, [household.currency, paymentMethods, changing])
 
   const [paymentMethod, setPaymentMethod] = useState<string>(() => {
     if (changing) return availableMethods.find((m) => m.toLowerCase() === changing.payment_method?.trim().toLowerCase()) ?? ''
     const remembered = getLastHouseholdPaymentMethod(household.id)
     if (!remembered) return ''
-    const matched = [...BUILTIN_METHODS, ...paymentMethods.map((p) => p.name)]
+    const matched = [...householdMethods(household.currency), ...paymentMethods.map((p) => p.name)]
       .find((m) => m.trim().toLowerCase() === remembered.trim().toLowerCase())
     return matched ?? ''
   })
@@ -517,7 +516,7 @@ export default function SettleForm({
             householdId={household.id}
             value={receiptPath}
             onChange={setReceiptPath}
-            label="Payment proof (bKash / bank screenshot)"
+            label="Payment proof (wallet or bank screenshot)"
           />
 
           <div className="hh-bridge-note">

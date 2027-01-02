@@ -34,7 +34,7 @@ const UTILITIES = /utilit/i
 const TOPICS: Topic[] = [
   // ── Getting around ──
   { type: 'Expense', weight: 3, goesIn: [RIDES, TRANSPORT],
-    words: 'uber, pathao, obhai, indrive, in drive, lyft, bolt ride, grab ride, taxi, cab, ride share, rideshare, উবার, পাঠাও, ট্যাক্সি' },
+    words: 'careem, ola cab, rapido, grab car, didi, uber, pathao, obhai, indrive, in drive, lyft, bolt ride, grab ride, taxi, cab, ride share, rideshare, উবার, পাঠাও, ট্যাক্সি' },
   { type: 'Expense', weight: 3, goesIn: [/rick?sha/i, TRANSIT, TRANSPORT, RIDES],
     words: 'rickshaw, ricksha, riksha, rikshaw, riksa, rickshaw vara, রিকশা, রিক্সা, রিকসা' },
   { type: 'Expense', weight: 3, goesIn: [/\bcng\b|auto.?rick/i, TRANSPORT, RIDES, TRANSIT],
@@ -42,13 +42,17 @@ const TOPICS: Topic[] = [
   { type: 'Expense', weight: 3, goesIn: [/^bus\b|\bbus fare/i, TRANSIT, TRANSPORT],
     words: 'bus, bus fare, leguna, বাস, লেগুনা' },
   { type: 'Expense', weight: 3, goesIn: [/^(metro|train|rail)/i, TRANSIT, TRANSPORT, TRAVEL],
-    words: 'metro rail, metrorail, metro, metro card, train, subway, tube, mrt, railway, ট্রেন, মেট্রো, মেট্রোরেল' },
+    words: 'oyster card, oyster, ez link, rapid kl, presto card, metro rail, metrorail, metro, metro card, train, subway, tube, mrt, railway, ট্রেন, মেট্রো, মেট্রোরেল' },
   { type: 'Expense', weight: 2, goesIn: [/fuel|petrol|diesel/i, /^gas$/i, TRANSPORT],
     words: 'fuel, petrol, octane, diesel, gas station, petrol pump, shell station, অকটেন, পেট্রোল, ডিজেল' },
   { type: 'Expense', weight: 2, goesIn: [/\bcar\b|vehicle|\bbike\b|parking/i, /fuel/i, TRANSPORT],
     words: 'car service, car servicing, car wash, bike service, bike servicing, parking, toll, tyre, mobil change' },
+  // "Auto" is a rickshaw only for people who have a category for one
+  { type: 'Expense', weight: 1, goesIn: [/auto.?rick|\bcng\b/i, /rick?sha/i], words: 'auto' },
+  { type: 'Expense', weight: 2, goesIn: [/\bvisa\b|immigration/i, TRAVEL],
+    words: 'visa fee, visa renewal, visa application, residence permit, emirates id, iqama, iqama renewal, passport renewal, passport fee, attestation' },
   { type: 'Expense', weight: 2, goesIn: [TRAVEL],
-    words: 'flight, air ticket, plane ticket, airfare, hotel, resort, hostel, airbnb, booking com, visa fee, launch ticket, '
+    words: 'flight, air ticket, plane ticket, airfare, hotel, resort, hostel, airbnb, booking com, launch ticket, '
       + 'launch vara, cox s bazar, coxs bazar, cox bazar, biman, us bangla, tour, হোটেল, বিমান, লঞ্চ' },
 
   // ── Eating and drinking ──
@@ -59,7 +63,7 @@ const TOPICS: Topic[] = [
     words: 'restaurant, resturant, kfc, pizza, pizza hut, dominos, burger, burger king, mcdonalds, mcdonald s, subway sandwich, '
       + 'chicken burger, beef burger, chicken fry, fried chicken, chicken roll, chicken biryani, sultans dine, sultan s dine, kacchi, kacchi bhai, '
       + 'biryani, biriyani, tehari, grill, shawarma, kebab, kabab, sushi, noodles, pasta, buffet, takeaway, takeout, food delivery, '
-      + 'foodpanda, food panda, pathao food, foodi, uber eats, deliveroo, just eat, doordash, grubhub, zomato, swiggy, '
+      + 'talabat, hungerstation, noon food, menulog, skip the dishes, skipthedishes, grab food, grabfood, foodpanda, food panda, pathao food, foodi, uber eats, deliveroo, just eat, doordash, grubhub, zomato, swiggy, '
       + 'chillox, madchef, momo, ramen, tacos, sandwich, bfc, রেস্টুরেন্ট, বিরিয়ানি, কাচ্চি, বার্গার, পিজা, পিৎজা' },
   { type: 'Expense', weight: 2, goesIn: [/coffee|\btea\b|caf[eé]/i, SNACKS, FOOD, EATING_OUT],
     words: 'coffee, cafe, café, tea, cha, latte, cappuccino, espresso, americano, mocha, milk tea, bubble tea, starbucks, north end, '
@@ -77,7 +81,7 @@ const TOPICS: Topic[] = [
   { type: 'Expense', weight: 2, goesIn: [GROCERIES, FOOD],
     words: 'grocery, groceries, grocary, bazar, bazaar, kacha bazar, kachabazar, supermarket, super market, superstore, super shop, '
       + 'shwapno, swapno, meena bazar, agora, chaldal, unimart, daily shopping, tesco, lidl, aldi, sainsburys, sainsbury s, asda, morrisons, '
-      + 'walmart, costco, trader joe s, whole foods, carrefour, rewe, edeka, big bazaar, water bottle, mineral water, '
+      + 'bigbasket, blinkit, zepto, dmart, imtiaz, kroger, safeway, loblaws, no frills, coles, woolworths, fairprice, ntuc, 99 speedmart, lotus s, lulu hypermarket, lulu, ica, willys, hemkop, waitrose, kaufland, walmart, costco, trader joe s, whole foods, carrefour, rewe, edeka, big bazaar, water bottle, mineral water, '
       + 'বাজার, কাঁচাবাজার, মুদি, স্বপ্ন, মীনা বাজার, চালডাল' },
   { type: 'Expense', weight: 1, goesIn: [GROCERIES, FOOD],
     words: 'rice, chal, oil, tel, dal, lentils, egg, eggs, dim, milk, dudh, sugar, chini, salt, lobon, flour, atta, moyda, bread, butter, '
@@ -87,13 +91,13 @@ const TOPICS: Topic[] = [
 
   // ── Bills and home ──
   { type: 'Expense', weight: 2, goesIn: [/phone|mobile|recharge/i, UTILITIES],
-    words: 'phone bill, mobile bill, recharge, mobile recharge, flexiload, flexi load, flexi, mobile load, top up, topup, sim, sim top up, '
+    words: 'jio, zong, ufone, singtel, etisalat, telstra, t mobile, verizon, phone bill, mobile bill, recharge, mobile recharge, flexiload, flexi load, flexi, mobile load, top up, topup, sim, sim top up, '
       + 'minute pack, mb pack, gb pack, internet pack, data pack, mobile data, grameenphone, gp, robi, airtel, banglalink, teletalk, vodafone, '
       + 'রিচার্জ, ফ্লেক্সিলোড, মোবাইল বিল, ফোন বিল, জিপি, রবি' },
   { type: 'Expense', weight: 2, goesIn: [/internet|wi.?fi|broadband/i, UTILITIES],
     words: 'internet, internet bill, wifi, wi fi, broadband, router bill, net bill, isp, ইন্টারনেট, ওয়াইফাই, নেট বিল' },
   { type: 'Expense', weight: 2, goesIn: [/electric|power/i, UTILITIES],
-    words: 'electricity, electric bill, electricity bill, current bill, power bill, biddut, bidyut, desco, dpdc, palli bidyut, prepaid meter, '
+    words: 'dewa, k electric, lesco, tnb, tneb, hydro bill, electricity, electric bill, electricity bill, current bill, power bill, biddut, bidyut, desco, dpdc, palli bidyut, prepaid meter, '
       + 'meter recharge, বিদ্যুৎ, কারেন্ট, কারেন্ট বিল, ডেসকো' },
   { type: 'Expense', weight: 2, goesIn: [/\bgas\b|cylinder/i, /\bwater\b/i, UTILITIES, HOME],
     words: 'gas bill, titas, gas cylinder, lpg, cylinder, গ্যাস বিল, সিলিন্ডার' },
@@ -103,10 +107,13 @@ const TOPICS: Topic[] = [
   { type: 'Expense', weight: 3, goesIn: [/\brent\b/i, /housing/i],
     words: 'rent, house rent, home rent, flat rent, room rent, mess rent, seat rent, basha vara, bashar vara, basha bhara, bashar bhara, '
       + 'bari vara, barir vara, বাসা ভাড়া, বাসার ভাড়া, বাড়ি ভাড়া, ঘর ভাড়া, মেস ভাড়া, service charge, mortgage' },
+  { type: 'Expense', weight: 3, goesIn: [/council/i, /^tax/i, /\brent\b|housing/i], words: 'council tax' },
+  { type: 'Expense', weight: 2, goesIn: [/house ?help|maid|domestic/i, HOME],
+    words: 'bua, bua salary, bua beton, maid, maid salary, house help, cook salary, driver salary, darwan, বুয়া' },
   { type: 'Expense', weight: 2, goesIn: [HOME, /^home$/i, SHOPPING],
     words: 'detergent, dish wash, dishwash, harpic, vim, tissue, toilet paper, cleaning, cleaner, mosquito, aerosol, bulb, light bulb, bucket, '
-      + 'broom, bua, bua salary, bua beton, maid, maid salary, cook salary, darwan, plumber, electrician, repair, furniture, mattress, bedsheet, '
-      + 'pillow, curtain, kitchen, ikea, বুয়া, টিস্যু, ডিটারজেন্ট' },
+      + 'broom, plumber, electrician, repair, furniture, mattress, bedsheet, '
+      + 'pillow, curtain, kitchen, ikea, টিস্যু, ডিটারজেন্ট' },
   { type: 'Expense', weight: 2, goesIn: [/laundry/i, HOME, CARE, LOOKS], words: 'laundry, dry clean, dry cleaning, dhopa, ironing, istri, লন্ড্রি, ইস্ত্রি' },
 
   // ── Health, learning, looks ──
@@ -158,7 +165,7 @@ const TOPICS: Topic[] = [
   { type: 'Expense', weight: 2, goesIn: [/\bbank\b.*\bfee|\bfees?\b|bank charge/i, /cash ?out|charge/i],
     words: 'transfer fee, transfer charge, send money charge, bank fee, bank charge, atm fee, atm charge, card fee, annual fee, wire fee, '
       + 'bkash charge, nagad charge, rocket charge' },
-  { type: 'Expense', weight: 2, goesIn: [/insurance/i], words: 'insurance, premium payment' },
+  { type: 'Expense', weight: 2, goesIn: [/insurance/i], words: 'insurance, insurance premium, health insurance, car insurance, premium payment' },
   { type: 'Expense', weight: 2, goesIn: [/\bpets?\b/i], words: 'pet, cat food, dog food, litter, vet' },
   { type: 'Expense', weight: 2, goesIn: [/child|\bkids?\b|baby/i], words: 'diaper, diapers, baby food, formula milk, daycare' },
 
