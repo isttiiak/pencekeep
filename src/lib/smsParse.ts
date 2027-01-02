@@ -21,7 +21,7 @@ const MONEY = String.raw`(tk\.?|bdt|৳|usd|us\$|\$|gbp|£|eur|€|inr|₹|rs\.?
 const MONEY_AFTER = String.raw`([\d,]+(?:\.\d{1,2})?)\s*(tk\b|taka\b|bdt\b|৳|usd\b|gbp\b|eur\b|inr\b)`
 
 // null = the symbol is shared by several currencies, so it proves nothing
-function currencyOf(symbol: string): string | null {
+export function currencyOf(symbol: string): string | null {
   const s = symbol.toLowerCase().replace('.', '')
   if (['tk', 'taka', 'bdt', '৳'].includes(s)) return 'BDT'
   if (s === 'usd' || s === 'us$') return 'USD'
@@ -74,7 +74,7 @@ function findWallet(text: string, wallets: string[]): string | undefined {
   return undefined
 }
 
-function findBankAccount(text: string, accounts: string[]): string | undefined {
+export function findBankAccount(text: string, accounts: string[]): string | undefined {
   const lower = text.toLowerCase()
   return accounts.find((a) => {
     const name = a.toLowerCase().replace(/\b(bank|savings|current|account|main|other)\b/g, ' ').replace(/\s+/g, ' ').trim()

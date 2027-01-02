@@ -2,13 +2,13 @@ import { useState, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  ArrowLeft, Plus, Edit2, Check, X, Trash2, ChevronDown, ChevronUp, ChevronRight,
+  ArrowLeft, Plus, Edit2, Check, X, Trash2, ChevronDown, ChevronUp, ChevronRight, Merge
 } from 'lucide-react'
 import {
   useCategories, useCreateCategory, useUpdateCategory,
   useDeleteCategory, useRenameMainGroup, useDeleteMainGroup,
 } from '@/hooks/useCategories'
-import { existingGroupName, findSameCategory } from '@/lib/categories'
+import { categoryLabel, existingGroupName, findSameCategory, missingCategories } from '@/lib/categories'
 import { useUIStore } from '@/stores/uiStore'
 import { useConfirmStore } from '@/stores/confirmStore'
 import {
@@ -23,6 +23,7 @@ import { REGION_PRESETS, regionForCurrency, formatPaymentMethod, WALLET_PREFIX, 
 import { getActiveCurrency } from '@/lib/utils'
 import { useIsExpensesOnly } from '@/hooks/useTrackingMode'
 import type { Category } from '@/types/expense.types'
+import MergeCategoriesModal from '@/components/expenses/MergeCategoriesModal'
 import './DataSettingsPage.css'
 
 type DSTab = 'categories' | 'methods'
@@ -48,6 +49,11 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupType, setNewGroupType] = useState<'Expense' | 'Income'>('Expense')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('All')
+
+  const [merging, setMerging] = useState<Category | null>(null)
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [addingSuggestion, setAddingSuggestion] = useState<string | null>(null)
+  const suggestions = missingCategories(categories, !isExpensesOnly)
 
   const grouped = useMemo(() => {
     const map: Record<string, Category[]> = {}
@@ -125,7 +131,7 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
     const description = affected > 0
       ? `${affected} transaction${affected !== 1 ? 's' : ''} using this category will become Uncategorized.`
       : 'No transactions currently use this category.'
-    const ok = await confirm({ title: 'Delete sub-category?', description, itemName: `${cat.main_group} › ${cat.name}` })
+    const ok = await confirm({ title: 'Delete sub-category?', description, itemName: categoryLabel(cat) })
     if (!ok) return
     try {
       await deleteCat(cat.id)
@@ -147,6 +153,18 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
     }
   }
 
+  async function addSuggestion(s: (typeof suggestions)[number]) {
+    if (addingSuggestion) return
+    setAddingSuggestion(s.name)
+    const group = existingGroupName(categories, s.main_group)
+    try {
+      await createCat({ ...s, main_group: group, color_hex: null, is_default: false })
+      addToast({ type: 'success', message: `Added "${s.name}" to ${group}` })
+    } catch { /* useCreateCategory already showed why */ } finally {
+      setAddingSuggestion(null)
+    }
+  }
+
   async function saveNewGroup() {
     const name = newGroupName.trim()
     if (!name) return
@@ -156,8 +174,8 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
       return
     }
     try {
-      // Create a placeholder sub-category to establish the group
-      await createCat({ name: `${name} (general)`, main_group: name, type: newGroupType, color_hex: null, is_default: false })
+      // A group only exists through its categories, so it starts with one of the same name
+      await createCat({ name, main_group: name, type: newGroupType, color_hex: null, is_default: false })
       setAddingGroup(false); setNewGroupName('')
       setExpanded((prev) => new Set([...prev, name]))
       // Otherwise the filter could hide what was just added
@@ -208,6 +226,28 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
           ]}
         />
       </div>
+
+      {suggestions.length > 0 && (
+        <div className="dsc-suggest">
+          <button type="button" className="dsc-suggest-toggle" aria-expanded={showSuggestions}
+            onClick={() => setShowSuggestions((v) => !v)}>
+            {showSuggestions ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            Suggested categories ({suggestions.length})
+          </button>
+          <AnimatePresence initial={false}>
+            {showSuggestions && (
+              <motion.div className="dsc-suggest-chips" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                {suggestions.map((s) => (
+                  <button key={s.name} type="button" className="dsc-suggest-chip" aria-label={`Add ${s.name} to ${s.main_group}`}
+                    disabled={addingSuggestion !== null} onClick={() => addSuggestion(s)}>
+                    <Plus size={12} /> {s.name}
+                  </button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
 
       {visibleGrouped.map(([group, cats]) => {
         const isOpen = expanded.has(group)
@@ -315,6 +355,9 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
                                 <button className="dsc-icon-btn" aria-label={`Edit ${cat.name}`} onClick={() => setEditingSubcat({ id: cat.id, name: cat.name, group: cat.main_group })} title="Edit">
                                   <Edit2 size={12} />
                                 </button>
+                                <button className="dsc-icon-btn" aria-label={`Merge ${cat.name} into another category`} onClick={() => setMerging(cat)} title="Merge into…">
+                                  <Merge size={12} />
+                                </button>
                                 <button className="dsc-icon-btn dsc-del" aria-label={`Delete ${cat.name}`} onClick={() => handleDeleteSubcat(cat)} title="Delete">
                                   <Trash2 size={12} />
                                 </button>
@@ -352,6 +395,9 @@ function CategoriesTab({ categories }: { categories: Category[] }) {
         )
       })}
 
+      <AnimatePresence>
+        {merging && <MergeCategoriesModal from={merging} categories={categories} onClose={() => setMerging(null)} />}
+      </AnimatePresence>
     </div>
   )
 }

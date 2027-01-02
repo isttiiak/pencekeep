@@ -122,6 +122,11 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
 - [x] **3.20 Budget warnings in the app.** A highlighted card on Home and a message when an entry takes a category or event
       budget to 80% or uses it up. Replaces the budget emails. Needs migration `044` and the updated `notifications` function.
 
+- [x] **3.21 Smarter Fill.** Short notes are read on the device, with or without AI; the AI gets clearer rules and its answer is
+      checked against past entries. Starting categories that cover everyday spending, offered to existing accounts under Data
+      Preferences. Needs migration `047` for new accounts only.
+- [x] **3.22 Tidy categories.** Merge several into one, no more "(general)", most used first in the picker. Needs migration `048`.
+
 ### Later
 
 - [ ] **3.12 Offline entry.** Queue expense changes while offline and sync later. Design in `archive/2026-12-roadmap.md`,

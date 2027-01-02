@@ -201,6 +201,17 @@ describe('parseNaturalLanguageTxn', () => {
     })
   })
 
+  it('offers short codes instead of ids, and turns them back', async () => {
+    vi.mocked(groqChat).mockResolvedValueOnce('{"amount":450,"description":"Uber","category_id":"c1","event_id":"e1"}')
+    const draft = await parseNaturalLanguageTxn('uber 450', { ...baseCtx, likelyCategoryId: 'cat-uber' })
+    const [system, user] = vi.mocked(groqChat).mock.calls[0]
+    expect(user).toContain('c1 | Uber/Pathao')
+    expect(user).not.toContain('cat-uber')
+    expect(user).toContain('Likely category: c1')
+    expect(system).toContain('2026-12-15, a Tuesday')
+    expect(draft).toMatchObject({ category_id: 'cat-uber', event_id: 'ev-cox' })
+  })
+
   it('falls back safely to null when Groq returns malformed non-JSON text', async () => {
     vi.mocked(groqChat).mockResolvedValueOnce('Sorry, I could not understand that.')
     const draft = await parseNaturalLanguageTxn('gibberish', baseCtx)

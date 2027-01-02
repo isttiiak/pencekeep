@@ -30,6 +30,10 @@ const CATEGORY_ICON_MAP: Record<string, string> = {
   Entertainment: '🎬', Education: '📚', Shopping: '🛍️', Fragrance: '🌸',
   Treats: '🍭', Donate: '❤️', Gift: '🎁', Others: '📌', 'Cashout Charge': '💸',
   Salary: '💰', Savings: '🏦', Business: '💼', 'Gift Received': '🎀',
+  Groceries: '🛒', Snacks: '🍪', 'Other Transport': '🚆', 'Public Transport': '🚆', 'Taxi / Rideshare': '🚕', Fuel: '⛽', Travel: '✈️',
+  Rent: '🏠', Household: '🧹', 'Electricity Bill': '💡', 'Electricity & Water': '💡', 'Electricity, Gas & Water': '💡',
+  'Personal Care': '🧴', Subscriptions: '🔁', 'Family Support': '👪', 'Family Support Received': '👪',
+  'Bank & Transfer Fees': '💸', Scholarship: '🎓', Freelance: '💻', Refund: '↩️',
 }
 
 export default function ExpenseCard({ txn, onEdit, activeEvents, onRepeat, selection, insideEvent = false }: ExpenseCardProps) {

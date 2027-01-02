@@ -189,3 +189,8 @@ export function isSafeHttpUrl(raw: string | null | undefined): boolean {
     return false
   }
 }
+
+export function addDaysISO(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return toISODateString(new Date(y, m - 1, d + days))
+}

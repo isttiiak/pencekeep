@@ -63,6 +63,7 @@ interface DemoState {
   addCategory: (cat: Category) => void
   updateCategory: (id: string, fields: Partial<Category>) => void
   removeCategory: (id: string) => void
+  mergeCategories: (from: string[], into: string) => void
   addEvent: (event: FinEvent) => void
   updateEvent: (id: string, fields: Partial<FinEvent>) => FinEvent | undefined
   removeEvent: (id: string) => void
@@ -572,6 +573,20 @@ export const useDemoStore = create<DemoState>((set, get) => ({
       t.category_id === id ? { ...t, category_id: null, category: null } : t
     )),
   })),
+  mergeCategories: (from, into) => set((s) => {
+    const target = s.categories.find((c) => c.id === into)
+    if (!target || from.includes(into)) return s
+    const gone = new Set(from)
+    const move = <T extends { category_id: string | null }>(row: T): T => (
+      row.category_id && gone.has(row.category_id) ? { ...row, category_id: into, category: target } : row
+    )
+    return {
+      categories: s.categories.filter((c) => !gone.has(c.id)),
+      budgets: s.budgets.filter((b) => !gone.has(b.category_id)),
+      transactions: s.transactions.map(move),
+      recurringRules: s.recurringRules.map(move),
+    }
+  }),
   addEvent: (event) => set((s) => ({ events: [event, ...s.events] })),
   updateEvent: (id, fields) => {
     let updated: FinEvent | undefined

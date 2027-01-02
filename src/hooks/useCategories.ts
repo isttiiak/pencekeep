@@ -150,6 +150,35 @@ export function useDeleteCategory() {
   })
 }
 
+export function useMergeCategories() {
+  const qc = useQueryClient()
+  const userId = useAuthStore((s) => s.user?.id)
+  const addToast = useUIStore((s) => s.addToast)
+
+  return useMutation({
+    mutationFn: async ({ from, into }: { from: string[]; into: Pick<Category, 'id' | 'name'> }) => {
+      if (useDemoStore.getState().isDemo) {
+        useDemoStore.getState().mergeCategories(from, into.id)
+        return
+      }
+      if (!userId) throw new Error('You must be signed in')
+      const { error } = await supabase.rpc('merge_categories', { p_from: from, p_into: into.id })
+      if (error) {
+        throw new Error(error.code === 'PGRST202'
+          ? "Merging isn't available yet: the database needs migration 048."
+          : error.message)
+      }
+    },
+    onSuccess: (_, { into }) => {
+      invalidateCategoryViews(qc)
+      addToast({ type: 'success', message: `Merged into ${into.name}` })
+    },
+    onError: (err: Error) => {
+      addToast({ type: 'error', message: err.message })
+    },
+  })
+}
+
 export function usePromoteEventCategory() {
   const qc = useQueryClient()
   const userId = useAuthStore((s) => s.user?.id)

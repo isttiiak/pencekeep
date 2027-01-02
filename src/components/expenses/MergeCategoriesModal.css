@@ -1,0 +1,124 @@
+.mcm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--safe-top, 0px)) 16px
+    calc(16px + var(--safe-bottom, 0px));
+  background: rgba(0, 0, 0, 0.65);
+}
+.mcm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.mcm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mcm-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.mcm-close {
+  display: flex;
+  padding: 8px;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.mcm-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.mcm-select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-control);
+  background: var(--bg-card);
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.mcm-select:focus-visible {
+  border-color: var(--border-focus);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+.mcm-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.mcm-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 12px;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.mcm-row:hover {
+  background: var(--bg-hover);
+}
+.mcm-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-primary);
+}
+.mcm-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mcm-uses {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.mcm-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.mcm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.mcm-cancel {
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border-control);
+  background: none;
+  font-size: 14px;
+  color: var(--text-control);
+  cursor: pointer;
+}
+.mcm-submit {
+  min-height: 42px;
+}
+.mcm-submit:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

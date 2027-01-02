@@ -3,6 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Search, Check, ChevronDown, X, Settings2, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCreateCategory } from '@/hooks/useCategories'
+import { useCategoryIndex } from '@/hooks/useCategoryIndex'
+import { byUse } from '@/lib/categorySuggest'
+import { categoryLabel } from '@/lib/categories'
 import { useUIStore } from '@/stores/uiStore'
 import { pickNextEventCategoryColor, safeEventColor } from '@/lib/events'
 import CategoryManagerModal from './CategoryManagerModal'
@@ -10,6 +13,10 @@ import type { Category } from '@/types/expense.types'
 import type { FinEvent } from '@/types/event.types'
 import type { TxnType } from '@/lib/constants'
 import './CategoryCombobox.css'
+
+// A short list is quick to read as it is
+const MOST_USED_FROM = 10
+const MOST_USED_COUNT = 6
 
 interface CategoryComboboxProps {
   value: string               // category_id (empty string = none)
@@ -65,6 +72,13 @@ export default function CategoryCombobox({
       (c) => c.name.toLowerCase().includes(q) || c.main_group.toLowerCase().includes(q),
     )
   }, [categories, query])
+
+  const { index } = useCategoryIndex()
+  const mostUsed = useMemo(() => {
+    if (query.trim() || categories.length < MOST_USED_FROM) return []
+    const used = categories.filter((c) => (index.uses.get(c.id)?.total ?? 0) > 1)
+    return used.length < 3 ? [] : byUse(used, index).slice(0, MOST_USED_COUNT)
+  }, [categories, index, query])
 
   const grouped = useMemo(() => {
     const map: Record<string, Category[]> = {}
@@ -173,9 +187,11 @@ export default function CategoryCombobox({
       >
         {selected ? (
           <span className="catcb-selected-label">
-            <span className="catcb-selected-group">
-              {selected.event_id ? (selectedEvent?.name ?? 'Event') : selected.main_group} /
-            </span>{' '}
+            {(selected.event_id || categoryLabel(selected) !== selected.name) && (
+              <><span className="catcb-selected-group">
+                {selected.event_id ? (selectedEvent?.name ?? 'Event') : selected.main_group} /
+              </span>{' '}</>
+            )}
             {selected.name}
           </span>
         ) : (
@@ -239,6 +255,24 @@ export default function CategoryCombobox({
                     >
                       {cat.id === value && <Check size={13} className="catcb-check" />}
                       {cat.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {mostUsed.length > 0 && (
+                <div role="group" aria-label="Most used">
+                  <div className="catcb-group-label">Most used</div>
+                  {mostUsed.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={cn('catcb-item', cat.id === value && 'catcb-item-selected')}
+                      onMouseDown={(e) => { e.preventDefault(); handleSelect(cat) }}
+                    >
+                      {cat.id === value && <Check size={13} className="catcb-check" />}
+                      {cat.name}
+                      {categoryLabel(cat) !== cat.name && <span className="catcb-item-group">{cat.main_group}</span>}
                     </button>
                   ))}
                 </div>

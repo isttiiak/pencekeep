@@ -41,6 +41,7 @@ import {
   type CsvMapping,
   type CsvRow,
 } from '@/lib/csvMapping'
+import { categoryLabel } from '@/lib/categories'
 import { buildCategoryIndex, suggestCategory } from '@/lib/categorySuggest'
 import { defaultDateOrder } from '@/lib/flexibleDate'
 import CsvMappingPanel from '@/components/expenses/CsvMappingPanel'
@@ -323,13 +324,13 @@ function BudgetSection() {
                 <label className="settingspage-pf-label">Category</label>
                 {editing ? (
                   // Category is fixed while editing; react-hook-form keeps the value
-                  <div className="budget-edit-category">{editing.category?.main_group} › {editing.category?.name}</div>
+                  <div className="budget-edit-category">{editing.category && categoryLabel(editing.category)}</div>
                 ) : (
                 <div style={{ position: 'relative' }}>
                   <select {...register('category_id')} aria-label="Category" className="settingspage-pf-select">
                     <option value="">Select…</option>
                     {availableCategories.map((c) => (
-                      <option key={c.id} value={c.id}>{c.main_group} › {c.name}</option>
+                      <option key={c.id} value={c.id}>{categoryLabel(c)}</option>
                     ))}
                   </select>
                   <ChevronDown size={14} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />

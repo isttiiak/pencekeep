@@ -10,10 +10,14 @@ import { useEvents } from '@/hooks/useEvents'
 import { useCreateExpense, useUpdateExpense } from '@/hooks/useExpenses'
 import { useCreateRecurringRule } from '@/hooks/useRecurring'
 import { useCategorySuggest } from '@/hooks/useCategorySuggest'
+import { useCategoryIndex } from '@/hooks/useCategoryIndex'
 import { isAIReady } from '@/lib/groq'
 import { useAISettingsVersion } from '@/lib/aiKeySync'
 import { parseNaturalLanguageTxn, type ParsedTransactionDraft } from '@/lib/aiParseTransaction'
 import { parsePaymentSms } from '@/lib/smsParse'
+import { completeDraft, readNote, type NoteContext } from '@/lib/quickNote'
+import { categoryLabel } from '@/lib/categories'
+import { suggestCategory } from '@/lib/categorySuggest'
 import { defaultDateOrder } from '@/lib/flexibleDate'
 import { getBankAccounts, getMfsProviders } from '@/lib/paymentMethodPrefs'
 import { defaultEventTxnDate, safeEventColor } from '@/lib/events'
@@ -197,6 +201,8 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
 
   const { suggestedCategory, source: suggestSource, loading: suggestLoading, dismiss: dismissSuggest } =
     useCategorySuggest(description, selectedType, suggestCategories, categoryId)
+  const { index: categoryIndex } = useCategoryIndex()
+  const filledCategoryRef = useRef<string | null>(null)
 
   // Categories are per type, so switching Expense↔Income clears the pick —
   // including when editing, or the hidden old category would be saved with
@@ -242,7 +248,11 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
     if (parsed.category_id !== undefined) {
       setValue('category_id', parsed.category_id, { shouldValidate: true, shouldDirty: true })
       dismissSuggest()
+    } else if (categoryId && categoryId === filledCategoryRef.current) {
+      // Left by an earlier Fill, for a different note
+      setValue('category_id', '', { shouldDirty: true })
     }
+    filledCategoryRef.current = parsed.category_id ?? null
     if (parsed.payment_method !== undefined) {
       setValue('payment_method', parsed.payment_method, { shouldValidate: true, shouldDirty: true })
       setValue('account', parsed.account ?? '', { shouldValidate: true, shouldDirty: true })
@@ -261,6 +271,23 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
       ) {
         setValue('category_id', '', { shouldValidate: true, shouldDirty: true })
       }
+    }
+  }
+
+  const fillCategories = selectedEventId ? [...categories, ...eventCategories] : categories
+
+  function noteContext(): NoteContext {
+    const currency = getActiveCurrency()
+    return {
+      today: todayIso,
+      currency,
+      dateOrder: defaultDateOrder(currency),
+      wallets: getMfsProviders(),
+      bankAccounts: getBankAccounts(),
+      categories: fillCategories,
+      index: categoryIndex,
+      allowIncome: !isExpensesOnly,
+      type: selectedType,
     }
   }
 
@@ -287,7 +314,9 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
     const feeCategory = result.cashoutFee
       ? categories.find((c) => c.type === 'Expense' && c.name === 'Cashout Charge')
       : undefined
-    applyDraft({ ...result.draft, ...(feeCategory && { category_id: feeCategory.id }) })
+    const category = feeCategory?.id
+      ?? suggestCategory(result.draft.description ?? '', result.draft.type ?? 'Expense', fillCategories, categoryIndex)
+    applyDraft({ ...result.draft, ...(category && { category_id: category }) })
     setQuickNotes(result.notes)
     setQuickFilled(true)
     return true
@@ -300,30 +329,42 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
     setQuickFilled(false)
     setQuickNotes([])
     if (fillFromSms(text)) return
-    if (!aiReady) {
-      setQuickError("That doesn't look like a payment message. Copy the whole SMS, including the amount and balance.")
+    const ctx = noteContext()
+    const notes: string[] = []
+    let parsed: ParsedTransactionDraft | null = null
+    if (aiReady) {
+      setQuickLoading(true)
+      try {
+        parsed = await parseNaturalLanguageTxn(text, {
+          categories: fillCategories,
+          events: selectableEvents,
+          today: ctx.today,
+          allowIncome: ctx.allowIncome,
+          likelyCategoryId: readNote(text, ctx).draft.category_id,
+        })
+      } catch (e: unknown) {
+        // The note can often be read on the device, so only say what happened
+        const reason = e instanceof Error ? e.message : 'Quick fill failed. Try again.'
+        if (!completeDraft(null, text, ctx)) {
+          setQuickError(reason)
+          return
+        }
+        notes.push(`Read without AI this time, so check it. ${reason}`)
+      } finally {
+        setQuickLoading(false)
+      }
+    }
+    const result = completeDraft(parsed, text, ctx)
+    if (!result) {
+      setQuickError('Couldn\'t read that. Try an amount and what it was for, such as "lunch 250".')
       return
     }
-    setQuickLoading(true)
-    try {
-      const parseCategories = selectedEventId ? [...categories, ...eventCategories] : categories
-      const parsed = await parseNaturalLanguageTxn(text, {
-        categories: parseCategories,
-        events: selectableEvents,
-        today: toISODateString(new Date()),
-        allowIncome: !isExpensesOnly,
-      })
-      if (!parsed) {
-        setQuickError("Couldn't parse that. Try including an amount and what it was for.")
-        return
-      }
-      applyDraft(parsed)
-      setQuickFilled(true)
-    } catch (e: unknown) {
-      setQuickError(e instanceof Error ? e.message : 'Quick fill failed. Try again.')
-    } finally {
-      setQuickLoading(false)
+    if (result.foreign) {
+      notes.push(`The amount is in ${result.foreign} and your account uses ${ctx.currency}, so enter the converted amount.`)
     }
+    applyDraft(result.draft)
+    setQuickNotes(notes)
+    setQuickFilled(true)
   }
 
   async function onSubmit(values: FormValues) {
@@ -401,14 +442,14 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
             <div className="ef-quickfill">
               <span className="ef-quickfill-title">{aiReady
                 ? <><Sparkles size={13} /> Quick fill: describe it, or paste a payment SMS</>
-                : <><ClipboardPaste size={13} /> Paste a payment SMS from your wallet or bank</>}</span>
+                : <><ClipboardPaste size={13} /> Quick fill: type a short note, or paste a payment SMS</>}</span>
               <div className="ef-quickfill-row">
                 <textarea
                   rows={aiReady ? 1 : 2}
                   className="ef-input ef-quickfill-input"
-                  placeholder={aiReady ? 'Spent 450 on Uber' : 'Payment Tk 450.00 to… TrxID…'}
+                  placeholder={aiReady ? 'Spent 450 on Uber' : 'Lunch 250 cash yesterday'}
                   enterKeyHint="go"
-                  aria-label={aiReady ? 'Quick fill transaction from natural language' : 'Payment message'}
+                  aria-label={aiReady ? 'Quick fill transaction from natural language' : 'Note or payment message'}
                   autoFocus={pasteOpen}
                   value={quickText}
                   onChange={(e) => {
@@ -441,7 +482,7 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
           )}
           {!editing && !repeatOf && !showQuickFill && (
             <button type="button" className="ef-paste-toggle" onClick={() => setPasteOpen(true)}>
-              <ClipboardPaste size={13} /> Paste a payment SMS
+              <ClipboardPaste size={13} /> Type a note or paste a payment SMS
             </button>
           )}
 
@@ -548,7 +589,7 @@ export default function ExpenseForm({ editing, repeatOf, defaultType = 'Expense'
                         className="ef-ai-chip"
                         onClick={() => { setValue('category_id', suggestedCategory.id); dismissSuggest() }}
                       >
-                        {suggestedCategory.main_group} › {suggestedCategory.name}
+                        {categoryLabel(suggestedCategory)}
                       </button>
                       <button type="button" className="ef-ai-dismiss" aria-label="Dismiss suggestion" onClick={dismissSuggest}>✕</button>
                     </>

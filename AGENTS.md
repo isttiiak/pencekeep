@@ -145,7 +145,7 @@ src/
 └── styles/globals.css   ← CSS variables (design tokens), Tailwind v4 import
 
 supabase/
-├── migrations/          ← 001–046; the next free number is 047
+├── migrations/          ← 001–048; the next free number is 049
 ├── templates/           ← auth emails, pasted into the Supabase dashboard; links go to /reset-password and /confirm
 └── functions/notifications/   ← Deno Edge Function, driven by pg_cron. summary.ts, run.ts and render.ts are plain code,
                                tested in tests/summary-email.test.ts; index.ts holds the database and email calls
@@ -566,7 +566,12 @@ Required animations per interaction:
 The values live in `lib/constants.ts` and `lib/region.ts`; read them there. What is easy to get wrong:
 
 - **Default categories** are seeded by the database (`private.seed_default_categories` for Bangladesh,
-  `private.seed_global_categories` elsewhere), not from `DEFAULT_CATEGORIES`. Change both together.
+  `private.seed_global_categories` elsewhere), not from `DEFAULT_CATEGORIES`. Change both together, and `SUGGESTIONS` in `lib/categories.ts`,
+  which offers new ones to existing accounts.
+- **Fill** reads a note on the device first (`lib/quickNote.ts`). With AI on, `completeDraft()` checks the model's answer: the
+  same description filed before beats the AI, and the AI beats `lib/categoryKeywords.ts` (what common words and shops mean).
+  Add words there and a case in its test. Two categories with one name: the most used wins (`byUse()`).
+- **Merging categories** goes through `merge_categories()` (048), never a client-side loop. Show a category with `categoryLabel()`.
 - **Payment methods, accounts and relationships are free text** since migration 013: users add their
   own. Never assume a value is in `PAYMENT_METHODS`/`ACCOUNTS`/`RELATIONSHIPS`.
 - **Wallet and bank lists belong to the account** (046). Read and change them only through `lib/paymentMethodPrefs.ts`;

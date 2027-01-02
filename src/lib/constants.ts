@@ -1,39 +1,36 @@
+// What a new Bangladesh account starts with. Short on purpose: long lists go unused,
+// and the user adds what they need. Keep in step with the database, see AGENTS.md.
 export const DEFAULT_CATEGORIES = [
-  // Food
-  { name: 'Food',           main_group: 'Food',          type: 'Expense' as const },
-  { name: 'Restaurants',    main_group: 'Food',          type: 'Expense' as const },
-  { name: 'Fruits',         main_group: 'Food',          type: 'Expense' as const },
-  { name: 'Dry Food',       main_group: 'Food',          type: 'Expense' as const },
-  { name: 'Chicken',        main_group: 'Food',          type: 'Expense' as const },
-  // Coffee (tracked separately)
-  { name: 'Coffee',         main_group: 'Coffee',        type: 'Expense' as const },
-  // Transport
-  { name: 'Rickshaw Fare',  main_group: 'Transport',     type: 'Expense' as const },
-  { name: 'Bus Fare',       main_group: 'Transport',     type: 'Expense' as const },
-  { name: 'Uber/Pathao',    main_group: 'Transport',     type: 'Expense' as const },
-  // Utility
-  { name: 'Phone Bill',     main_group: 'Utility',       type: 'Expense' as const },
-  { name: 'Internet Bill',  main_group: 'Utility',       type: 'Expense' as const },
-  { name: 'Laundry',        main_group: 'Utility',       type: 'Expense' as const },
-  // Health
-  { name: 'Medical',        main_group: 'Medical',       type: 'Expense' as const },
-  // Lifestyle
-  { name: 'Entertainment',  main_group: 'Entertainment', type: 'Expense' as const },
-  { name: 'Education',      main_group: 'Education',     type: 'Expense' as const },
-  { name: 'Shopping',       main_group: 'Shopping',      type: 'Expense' as const },
-  { name: 'Fragrance',      main_group: 'Lifestyle',     type: 'Expense' as const },
-  { name: 'Treats',         main_group: 'Lifestyle',     type: 'Expense' as const },
-  // Giving
-  { name: 'Donate',         main_group: 'Donate',        type: 'Expense' as const },
-  { name: 'Gift',           main_group: 'Gift',          type: 'Expense' as const },
-  // Others
-  { name: 'Others',         main_group: 'Others',        type: 'Expense' as const },
-  { name: 'Cashout Charge', main_group: 'Others',        type: 'Expense' as const },
-  // Income
-  { name: 'Salary',         main_group: 'Income',        type: 'Income' as const },
-  { name: 'Savings',        main_group: 'Income',        type: 'Income' as const },
-  { name: 'Business',       main_group: 'Income',        type: 'Income' as const },
-  { name: 'Gift Received',  main_group: 'Income',        type: 'Income' as const },
+  { name: 'Food',                      main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Groceries',                 main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Restaurants',               main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Snacks',                    main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Fruits',                    main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Coffee',                    main_group: 'Food',           type: 'Expense' as const },
+  { name: 'Rickshaw Fare',             main_group: 'Transport',      type: 'Expense' as const },
+  { name: 'Bus Fare',                  main_group: 'Transport',      type: 'Expense' as const },
+  { name: 'Uber/Pathao',               main_group: 'Transport',      type: 'Expense' as const },
+  { name: 'Other Transport',           main_group: 'Transport',      type: 'Expense' as const },
+  { name: 'Rent',                      main_group: 'Housing',        type: 'Expense' as const },
+  { name: 'Household',                 main_group: 'Household',      type: 'Expense' as const },
+  { name: 'Phone Bill',                main_group: 'Utility',        type: 'Expense' as const },
+  { name: 'Internet Bill',             main_group: 'Utility',        type: 'Expense' as const },
+  { name: 'Electricity, Gas & Water',  main_group: 'Utility',        type: 'Expense' as const },
+  { name: 'Medical',                   main_group: 'Medical',        type: 'Expense' as const },
+  { name: 'Personal Care',             main_group: 'Personal Care',  type: 'Expense' as const },
+  { name: 'Education',                 main_group: 'Education',      type: 'Expense' as const },
+  { name: 'Entertainment',             main_group: 'Entertainment',  type: 'Expense' as const },
+  { name: 'Subscriptions',             main_group: 'Subscriptions',  type: 'Expense' as const },
+  { name: 'Shopping',                  main_group: 'Shopping',       type: 'Expense' as const },
+  { name: 'Gift',                      main_group: 'Giving',         type: 'Expense' as const },
+  { name: 'Donate',                    main_group: 'Giving',         type: 'Expense' as const },
+  { name: 'Family Support',            main_group: 'Giving',         type: 'Expense' as const },
+  { name: 'Others',                    main_group: 'Others',         type: 'Expense' as const },
+  { name: 'Cashout Charge',            main_group: 'Others',         type: 'Expense' as const },
+  { name: 'Salary',                    main_group: 'Income',         type: 'Income' as const },
+  { name: 'Savings',                   main_group: 'Income',         type: 'Income' as const },
+  { name: 'Business',                  main_group: 'Income',         type: 'Income' as const },
+  { name: 'Gift Received',             main_group: 'Income',         type: 'Income' as const },
 ] as const
 
 export const PAYMENT_METHODS = [

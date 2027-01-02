@@ -39,7 +39,7 @@ describe('ExpenseForm category suggestions', () => {
     await userEvent.type(screen.getByPlaceholderText('e.g. Lunch at office'), 'zzqx')
     await act(() => new Promise((r) => setTimeout(r, 3500)))
     expect(groqChat).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: /Food › Food/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Food' })).toBeInTheDocument()
   }, 10_000)
 
   it('suggests from past entries without AI and applies it', async () => {
@@ -56,14 +56,47 @@ describe('ExpenseForm category suggestions', () => {
   it('fills the form from a pasted payment message without AI', async () => {
     const user = userEvent.setup()
     renderForm()
-    await user.click(screen.getByRole('button', { name: 'Paste a payment SMS' }))
-    await user.click(screen.getByLabelText('Payment message'))
+    await user.click(screen.getByRole('button', { name: 'Type a note or paste a payment SMS' }))
+    await user.click(screen.getByLabelText('Note or payment message'))
     await user.paste('Payment Tk 450.00 to KFC Gulshan successful. Fee Tk 0.00. Balance Tk 10.00. TrxID ZZ9 at 24/12/2026 18:05')
     await user.click(screen.getByRole('button', { name: 'Fill' }))
     expect(screen.getByPlaceholderText('0.00')).toHaveValue('450')
     expect(screen.getByPlaceholderText('e.g. Lunch at office')).toHaveValue('KFC Gulshan')
     expect(screen.getByLabelText('Date')).toHaveValue('2026-12-24')
+    expect(screen.queryByRole('button', { name: /Select category/i })).not.toBeInTheDocument()
     expect(groqChat).not.toHaveBeenCalled()
+  })
+
+  it('fills the form from a short note without AI', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    await user.click(screen.getByRole('button', { name: 'Type a note or paste a payment SMS' }))
+    await user.type(screen.getByLabelText('Note or payment message'), 'paid 180 for uber to airport via bkash')
+    await user.click(screen.getByRole('button', { name: 'Fill' }))
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('180')
+    expect(screen.getByPlaceholderText('e.g. Lunch at office')).toHaveValue('Uber to airport')
+    expect(screen.getByRole('button', { name: /Uber\/Pathao/ })).toBeInTheDocument()
+
+    // A second note that says nothing about the category must not keep the first one's
+    await user.clear(screen.getByLabelText('Note or payment message'))
+    await user.type(screen.getByLabelText('Note or payment message'), 'rahim 300')
+    await user.click(screen.getByRole('button', { name: 'Fill' }))
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('300')
+    expect(screen.getByRole('button', { name: /Select category/i })).toBeInTheDocument()
+    expect(groqChat).not.toHaveBeenCalled()
+  })
+
+  it('still fills the form when the AI cannot be reached', async () => {
+    localStorage.setItem('groq_api_key', 'gsk_test')
+    grantAIConsent()
+    vi.mocked(groqChat).mockRejectedValue(new Error('Could not reach Groq.'))
+    const user = userEvent.setup()
+    renderForm()
+    await user.type(screen.getByLabelText('Quick fill transaction from natural language'), 'medicine 320')
+    await user.click(screen.getByRole('button', { name: 'Fill' }))
+    expect(await screen.findByText(/Read without AI this time.*Could not reach Groq/)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('0.00')).toHaveValue('320')
+    expect(screen.getByPlaceholderText('e.g. Lunch at office')).toHaveValue('Medicine')
   })
 
   it('repeats an entry dated today, without its finished event or receipt', () => {
