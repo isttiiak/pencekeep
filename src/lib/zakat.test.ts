@@ -6,7 +6,7 @@ import type { PersonWithLedgers } from '@/types/ledger.types'
 
 const TODAY = '2027-01-02'
 // Silver nisab: 612.36 g × 200 = 122,472
-const settings = (over: Partial<ZakatSettings> = {}) => ({ ...readZakatSettings({}, 'BDT'), silverPrice: 200, ...over })
+const settings = (over: Partial<ZakatSettings> = {}) => ({ ...readZakatSettings({}, 'BDT'), silverPrice: 200, silverPriceKarat: 24, goldPriceKarat: 24, ...over })
 const run = (over: Partial<ZakatSettings> = {}, sources: Partial<ZakatSources> = {}) =>
   computeZakat(settings(over), { balance: 0, today: TODAY, ...sources })
 
@@ -57,6 +57,22 @@ describe('computeZakat', () => {
     expect(run({ gold }).missingPrices).toEqual(['gold'])
   })
 
+  it('turns every price and every piece into pure metal', () => {
+    // BAJUS quotes silver at 22 karat: 3,208 a bhori is 3,499.64 for pure, and the minimum is 52.5 bhori of pure silver
+    expect(run({ silverPrice: 3208 / 11.664, silverPriceKarat: 22 }).nisab).toBe(183730.91)
+    expect(run({ basis: 'gold', goldPrice: 198405 / 11.664, goldPriceKarat: 22 }).nisab).toBe(1623313.64)
+    // The same silver is worth the same whichever purity its price was quoted for
+    const silver = [{ karat: 22.2, grams: 100 }, { karat: 24, grams: 10 }]
+    expect(run({ silver }).silver).toBe(20500)
+    expect(run({ silver, silverPrice: 200 * 0.925, silverPriceKarat: 22.2 }).silver).toBe(20500)
+    expect(run({ silver, silverPrice: null }).missingPrices).toEqual(['silver'])
+  })
+
+  it('matches the minimums published for Pakistan', () => {
+    expect(run({ silverPrice: 4702 / 11.664 }).nisab).toBe(246855)
+    expect(run({ basis: 'gold', goldPrice: 380136 / 11.664 }).nisab).toBe(2851020)
+  })
+
   it('counts loans still owed, and never more than what is left', () => {
     const persons = [person('a', 'Lent', [[5000]], 2000), person('b', 'Lent', [[4000]])]
     expect(run({}, { persons }).lent.map((l) => l.counted)).toEqual([3000, 4000])
@@ -77,6 +93,12 @@ describe('computeZakat', () => {
     expect(chosen).toMatchObject({ undecided: 0, totalAssets: 1150 })
   })
 
+  it('counts what people without an account type in', () => {
+    const typed = { otherLent: 1000, otherInvestments: 2000, otherLongTerm: 4000, otherDebts: 500 }
+    expect(run(typed, { balance: null })).toMatchObject({ totalAssets: 4000, totalDeductions: 500, net: 3500 })
+    expect(readZakatSettings({ ...settings(typed) }, 'USD')).toMatchObject({ otherLent: 0, otherInvestments: 0, otherLongTerm: 0, otherDebts: 0 })
+  })
+
   it('takes off bills and what was already paid, and never goes below zero', () => {
     expect(run({ bills: 50000, paid: 1000 }, { balance: 250000 })).toMatchObject({ net: 200000, zakat: 5000, left: 4000 })
     expect(run({ paid: 9000 }, { balance: 200000 }).left).toBe(0)
@@ -93,7 +115,8 @@ describe('readZakatSettings', () => {
   it('keeps the rest when one value is broken', () => {
     expect(readZakatSettings({ currency: 'BDT', basis: 'copper', silverPrice: 234, lunarRate: 'x' }, 'BDT'))
       .toMatchObject({ basis: 'silver', silverPrice: 234, lunarRate: 2.5 })
-    expect(readZakatSettings(null, 'BDT')).toMatchObject({ currency: 'BDT', silverGrams: 612.36 })
+    expect(readZakatSettings(null, 'BDT')).toMatchObject({ currency: 'BDT', silverGrams: 612.36, silverPriceKarat: 22, goldPriceKarat: 22 })
+    expect(readZakatSettings(null, 'GBP')).toMatchObject({ silverPriceKarat: 24, goldPriceKarat: 24 })
   })
 
   it('drops amounts in another currency and keeps the rules', () => {

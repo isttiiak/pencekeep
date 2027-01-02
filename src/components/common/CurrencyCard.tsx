@@ -3,20 +3,13 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 import { CURRENCIES } from '@/lib/constants'
 import { followCurrency } from '@/lib/paymentMethodPrefs'
-import { PAYMENT_PRESETS, presetForCurrency } from '@/lib/region'
+import { currencyLabel, presetForCurrency } from '@/lib/region'
 import { formatCurrency } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { useDemoStore } from '@/stores/demoStore'
 import { useUIStore } from '@/stores/uiStore'
 import type { UserProfile } from '@/types/database.types'
 import './CurrencyCard.css'
-
-function currencyLabel(code: string): string {
-  const country = PAYMENT_PRESETS.find((p) => p.currency === code)?.country
-  if (country) return `${country} (${code})`
-  const name = new Intl.DisplayNames(['en'], { type: 'currency' }).of(code)
-  return name && name !== code ? `${name} (${code})` : code
-}
 
 /** The account's currency, which also decides which payment options it starts with. */
 export default function CurrencyCard() {

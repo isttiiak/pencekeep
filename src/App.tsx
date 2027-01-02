@@ -7,6 +7,7 @@ import {
   lazyRouteComponent,
   Outlet,
   redirect,
+  useRouterState,
 } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -58,6 +59,7 @@ const TermsPage            = lazyRouteComponent(() => import('@/pages/TermsPage'
 // Layout — not split: AppShell is needed immediately by every protected
 // route, so lazy-loading it would only add a waterfall hop with no payoff.
 import AppShell from '@/components/layout/AppShell'
+import GuestShell from '@/components/layout/GuestShell'
 import RoutePendingFallback from '@/components/common/RoutePendingFallback'
 import { stashPendingInvite, getPendingInvite } from '@/lib/householdInvite'
 import { getAuthenticatedRedirectTarget, isProtectedPath } from '@/lib/authRouting'
@@ -223,7 +225,9 @@ function Root() {
         clearLocalUserData()
         resetAIKeySync()
         if (initialSessionResolved) setLoading(false)
-        if (router.state.location.pathname !== '/reset-password') {
+        // A session that ran out before the page opened shouldn't close a page that needs none
+        const stays = !initialSessionResolved && !isProtectedPath(router.state.location.pathname)
+        if (!stays && router.state.location.pathname !== '/reset-password') {
           void router.navigate({ to: '/login', replace: true })
         }
       }
@@ -464,11 +468,20 @@ const confirmEmailRoute = createRoute({
   component: ConfirmEmailPage,
 })
 
+// Pages that also work without an account get a simple frame when nobody is signed in
+function AppFrame() {
+  const session = useAuthStore((s) => s.session)
+  const isDemo = useDemoStore((s) => s.isDemo)
+  const isPublic = useRouterState({ select: (s) => !isProtectedPath(s.location.pathname) })
+  return isPublic && !session && !isDemo ? <GuestShell /> : <AppShell />
+}
+
 // ── Protected layout route ────────────────────────
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app',
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
+    if (!isProtectedPath(location.pathname)) return
     const { session, loading } = useAuthStore.getState()
     const { isDemo } = useDemoStore.getState()
     if (loading) return  // Root shows splash screen; getSession callback handles redirect
@@ -477,7 +490,7 @@ const appRoute = createRoute({
       throw redirect({ to: '/login', replace: true })
     }
   },
-  component: AppShell,
+  component: AppFrame,
 })
 
 const dashboardRoute      = createRoute({ getParentRoute: () => appRoute, path: '/dashboard',         component: DashboardPage })

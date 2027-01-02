@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CURRENCIES } from '@/lib/constants'
 import { isCurrencyCompatible } from '@/lib/householdBridge'
 import { investmentPosition } from '@/lib/investmentAnalytics'
 import { aggregateForType } from '@/lib/ledgerAggregate'
@@ -11,7 +12,21 @@ import type { PersonWithLedgers } from '@/types/ledger.types'
 // setting the user can change, and its default has a source in
 // lib/zakatReferences.ts. Don't change a default without one.
 
-export const KARATS = [24, 22, 21, 18] as const
+// Purity is kept in karats out of 24 for both metals. Any other value from 1 to 24 is fine too
+export const PURITIES = {
+  gold: [
+    { karat: 24, label: '24 karat (pure)' }, { karat: 22, label: '22 karat' }, { karat: 21, label: '21 karat' },
+    { karat: 18, label: '18 karat' }, { karat: 14, label: '14 karat' }, { karat: 10, label: '10 karat' }, { karat: 9, label: '9 karat' },
+  ],
+  silver: [
+    { karat: 24, label: 'Pure (999)' }, { karat: 22.2, label: 'Sterling (925)' }, { karat: 22, label: '22 karat' },
+    { karat: 21, label: '21 karat' }, { karat: 18, label: '18 karat' },
+  ],
+} as const
+export type Metal = keyof typeof PURITIES
+
+/** How jewellers usually quote prices. In Bangladesh that is 22 karat, for silver as well as gold. */
+const quotedKarat = (currency: string) => (currency === 'BDT' ? 22 : 24)
 
 export const WEIGHT_UNITS = {
   gram: { label: 'gram', plural: 'grams', grams: 1 },
@@ -29,6 +44,7 @@ export const NISAB_WEIGHTS = [
 const amount = z.number().min(0).max(1e12)
 const money = amount.catch(0)
 const optional = amount.nullable().catch(null)
+const karat = z.number().min(1).max(24)
 const rate = z.number().min(0).max(100)
 
 // Every field falls back on its own, so one bad value never loses the rest
@@ -45,11 +61,12 @@ const settingsSchema = z.object({
   silverGrams: amount.positive().catch(NISAB_WEIGHTS[0].silver),
   goldGrams: amount.positive().catch(NISAB_WEIGHTS[0].gold),
   unit: z.enum(['gram', 'bhori', 'ounce']).catch('gram'),
-  /** Per gram */
+  /** Per gram, for silver of `silverPriceKarat` */
   silverPrice: optional,
+  silverPriceKarat: karat.catch(24),
   /** Per gram, for gold of `goldPriceKarat` */
   goldPrice: optional,
-  goldPriceKarat: z.number().min(1).max(24).catch(24),
+  goldPriceKarat: karat.catch(24),
   priceDate: z.string().nullable().catch(null),
   year: z.enum(['lunar', 'solar']).catch('lunar'),
   lunarRate: rate.catch(2.5),
@@ -57,8 +74,8 @@ const settingsSchema = z.object({
   longTermShare: rate.catch(25),
   countWorn: z.boolean().catch(true),
   zakatDate: z.string().nullable().catch(null),
-  gold: z.array(z.object({ karat: z.number().min(1).max(24), grams: amount, worn: z.boolean() })).catch([]),
-  silverOwned: money,
+  gold: z.array(z.object({ karat, grams: amount, worn: z.boolean() })).catch([]),
+  silver: z.array(z.object({ karat, grams: amount })).catch([]),
   /** null = the balance in the app */
   cash: optional,
   otherCash: money,
@@ -68,25 +85,49 @@ const settingsSchema = z.object({
   lent: z.record(z.string(), amount).catch({}),
   debts: z.record(z.string(), amount).catch({}),
   investments: z.record(z.string(), investmentRule).catch({}),
+  /** Typed in by people without an account, whose lists are empty */
+  otherLent: money,
+  otherInvestments: money,
+  otherLongTerm: money,
+  otherDebts: money,
   bills: money,
   instalments: money,
   paid: money,
 })
 export type ZakatSettings = z.infer<typeof settingsSchema>
 
+export function savedCurrency(saved: unknown): string | null {
+  const currency = (saved as { currency?: unknown } | null)?.currency
+  return typeof currency === 'string' && (CURRENCIES as readonly string[]).includes(currency) ? currency : null
+}
+
 /** Reads saved settings. Amounts in another currency are dropped, and the rules are kept. */
 export function readZakatSettings(saved: unknown, currency: string): ZakatSettings {
   const s = settingsSchema.parse(saved && typeof saved === 'object' ? saved : {})
   if (s.currency === currency) return s
-  const fresh = settingsSchema.parse({})
   return {
     ...s, currency,
     nisabAmount: null, silverPrice: null, goldPrice: null, priceDate: null,
-    cash: null, otherCash: 0, business: 0, otherAssets: 0, lent: {}, debts: {}, bills: 0, instalments: 0, paid: 0,
+    silverPriceKarat: quotedKarat(currency), goldPriceKarat: quotedKarat(currency),
+    cash: null, otherCash: 0, business: 0, otherAssets: 0, lent: {}, debts: {}, bills: 0,
+    otherLent: 0, otherInvestments: 0, otherLongTerm: 0, otherDebts: 0, instalments: 0, paid: 0,
     investments: Object.fromEntries(Object.entries(s.investments).filter(([, r]) => r.how !== 'amount')),
-    ...(s.currency === '' ? { ...fresh, currency } : {}),
   }
 }
+
+// Kept in this browser for someone without an account, and cleared by a sign-out
+// like everything else with this prefix
+const GUEST_KEY = 'pencekeep_zakat_guest'
+
+export function readGuestZakat(): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null')
+  } catch {
+    return null
+  }
+}
+export const saveGuestZakat = (settings: ZakatSettings) => localStorage.setItem(GUEST_KEY, JSON.stringify(settings))
+export const clearGuestZakat = () => localStorage.removeItem(GUEST_KEY)
 
 export interface ZakatItem {
   id: string
@@ -146,14 +187,18 @@ export interface ZakatResult {
   left: number
 }
 
-export const pureGoldPrice = (s: ZakatSettings) =>
-  s.goldPrice ? s.goldPrice * (24 / s.goldPriceKarat) : null
+/** Per gram of pure metal, which is what the minimum weights mean. */
+export const purePrice = (s: ZakatSettings, metal: Metal) => {
+  const [price, quoted] = metal === 'gold' ? [s.goldPrice, s.goldPriceKarat] : [s.silverPrice, s.silverPriceKarat]
+  return price ? price * (24 / quoted) : null
+}
+
+const pureGrams = (items: { karat: number; grams: number }[]) => items.reduce((t, i) => t + i.grams * (i.karat / 24), 0)
 
 export function nisabOf(s: ZakatSettings): number | null {
   if (s.basis === 'amount') return s.nisabAmount ? round2(s.nisabAmount) : null
-  if (s.basis === 'silver') return s.silverPrice ? round2(s.silverGrams * s.silverPrice) : null
-  const pure = pureGoldPrice(s)
-  return pure ? round2(s.goldGrams * pure) : null
+  const pure = purePrice(s, s.basis)
+  return pure ? round2((s.basis === 'silver' ? s.silverGrams : s.goldGrams) * pure) : null
 }
 
 const sum = (values: number[]) => round2(values.reduce((a, b) => a + b, 0))
@@ -208,10 +253,11 @@ export function computeZakat(s: ZakatSettings, { balance, persons = [], househol
     held.push({ id: inv.id, name: inv.name, category: inv.category, value: currentValue, atCost: valueIsEstimate, rule, counted: round2(counted) })
   }
 
-  const pure = pureGoldPrice(s)
+  const goldPrice = purePrice(s, 'gold')
+  const silverPrice = purePrice(s, 'silver')
   const countedGold = s.gold.filter((g) => s.countWorn || !g.worn)
-  const gold = round2(countedGold.reduce((t, g) => t + g.grams * (g.karat / 24), 0) * (pure ?? 0))
-  const silver = round2(s.silverOwned * (s.silverPrice ?? 0))
+  const gold = round2(pureGrams(countedGold) * (goldPrice ?? 0))
+  const silver = round2(pureGrams(s.silver) * (silverPrice ?? 0))
   // Below zero means entries are missing, not that the user owes money
   const cash = round2(Math.max(0, s.cash ?? balance ?? 0))
 
@@ -220,13 +266,13 @@ export function computeZakat(s: ZakatSettings, { balance, persons = [], househol
     { label: 'Other cash', amount: s.otherCash },
     { label: 'Gold', amount: gold },
     { label: 'Silver', amount: silver },
-    { label: 'Money owed to you', amount: sum(lent.map((l) => l.counted)) },
-    { label: 'Investments', amount: sum(held.map((i) => i.counted)) },
+    { label: 'Money owed to you', amount: sum([s.otherLent, ...lent.map((l) => l.counted)]) },
+    { label: 'Investments', amount: sum([s.otherInvestments, s.otherLongTerm * (s.longTermShare / 100), ...held.map((i) => i.counted)]) },
     { label: 'Business', amount: s.business },
     { label: 'Other savings', amount: s.otherAssets },
   ].filter((l) => l.amount > 0)
   const deductions = [
-    { label: 'Money you owe people', amount: sum(debts.map((d) => d.counted)) },
+    { label: 'Money you owe people', amount: sum([s.otherDebts, ...debts.map((d) => d.counted)]) },
     { label: 'Bills due now', amount: s.bills },
     { label: 'Loan instalments', amount: s.instalments },
   ].filter((l) => l.amount > 0)
@@ -239,8 +285,8 @@ export function computeZakat(s: ZakatSettings, { balance, persons = [], househol
   const isDue = nisab === null ? null : net > 0 && net >= nisab
   const zakat = isDue ? round2(net * rateNow / 100) : 0
   const missingPrices: ZakatResult['missingPrices'] = []
-  if (!pure && countedGold.some((g) => g.grams > 0)) missingPrices.push('gold')
-  if (!s.silverPrice && s.silverOwned > 0) missingPrices.push('silver')
+  if (!goldPrice && countedGold.some((g) => g.grams > 0)) missingPrices.push('gold')
+  if (!silverPrice && s.silver.some((i) => i.grams > 0)) missingPrices.push('silver')
 
   return {
     cash, gold, silver, lent, debts, investments: held, assets, deductions, totalAssets, totalDeductions, net, nisab,

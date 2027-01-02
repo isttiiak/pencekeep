@@ -1,8 +1,8 @@
+// /zakat is left out on purpose: it works without an account
 export const PROTECTED_PREFIXES = [
   '/dashboard',
   '/expenses',
   '/balance',
-  '/zakat',
   '/events',
   '/ledger',
   '/analytics',

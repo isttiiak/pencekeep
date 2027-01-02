@@ -183,3 +183,11 @@ export function detectSettings(): { currency: string; timezone: string; region: 
   const currency = currencyForCountry(detectCountry(undefined, timezone))
   return { currency, timezone, region: regionForCurrency(currency) }
 }
+
+/** For example "Bangladesh (BDT)", or "Qatari Riyal (QAR)" where the currency has no list of its own. */
+export function currencyLabel(code: string): string {
+  const country = PAYMENT_PRESETS.find((p) => p.currency === code)?.country
+  if (country) return `${country} (${code})`
+  const name = new Intl.DisplayNames(['en'], { type: 'currency' }).of(code)
+  return name && name !== code ? `${name} (${code})` : code
+}

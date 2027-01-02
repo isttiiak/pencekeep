@@ -22,6 +22,7 @@ import { usePersons } from '@/hooks/useLedger'
 import { useBalanceEntries, useBalanceMethodEntries } from '@/hooks/useBalance'
 import { useGoals } from '@/hooks/useGoals'
 import { useZakatSettings } from '@/hooks/useZakat'
+import { readZakatSettings } from '@/lib/zakat'
 import { useInvestments } from '@/hooks/useInvestments'
 import { useConfirmStore } from '@/stores/confirmStore'
 import { useUIStore } from '@/stores/uiStore'
@@ -539,7 +540,7 @@ function ExportSection() {
                 balanceEntries ?? [],
                 balanceMethods ?? [],
                 savings,
-                zakatQ.data?.settings,
+                zakatQ.data?.settings ? readZakatSettings(zakatQ.data.settings, getActiveCurrency()) : null,
               )}
             >
               Download Full Excel
@@ -1585,7 +1586,7 @@ function DangerSection() {
                   balanceEntries ?? [],
                   balanceMethods ?? [],
                   savings,
-                  zakat?.settings,
+                  zakat?.settings ? readZakatSettings(zakat.settings, getActiveCurrency()) : null,
                 )}
               >
                 <Download size={13} /> Export Full Backup (Excel)

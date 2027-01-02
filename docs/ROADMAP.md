@@ -136,7 +136,8 @@ Planned on 2026-12-25 from a review of the app and its competitors, grouped into
 - [ ] **3.12 Offline entry.** Queue expense changes while offline and sync later. Design in `archive/2026-12-roadmap.md`,
       Phase 6.
 - [x] **3.13 Zakat calculator.** `/zakat`, opened from Balance. Every value of the calculation can be changed and saved, and each
-      rule links to its source (`lib/zakatReferences.ts`). Needs migration `052` to save. A scholar should still review it.
+      rule links to its source (`lib/zakatReferences.ts`). Needs migration `052` to save. Works without
+      an account too, saved in the browser. A scholar should still review it.
 - [ ] **3.9 Bengali language** ([issue 6](https://github.com/isttiiak/pencekeep/issues/6)): the full interface and the
       default categories. Postponed by the owner.
 

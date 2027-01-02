@@ -34,7 +34,14 @@ test('Zakat is worked out from the user’s own prices, and kept with the accoun
   await page.getByLabel('Cash, bank and wallets').fill('200000')
   await page.getByLabel('Silver, per gram').fill('200')
   await expect(result).toHaveText('৳5,000')
+  // Prices are quoted for 22 karat in Bangladesh, until the user says otherwise
+  await expect(page.getByText('Your minimum: ৳133,605.82')).toBeVisible()
+  await page.getByLabel('Silver price is for').selectOption('Pure (999)')
   await expect(page.getByText('Your minimum: ৳122,472')).toBeVisible()
+  await page.getByLabel('Silver price is for').selectOption('Other purity')
+  await page.getByLabel('Silver price is for, percent pure').fill('80')
+  await expect(page.getByText('Your minimum: ৳153,090')).toBeVisible()
+  await page.getByLabel('Silver price is for').first().selectOption('Pure (999)')
 
   // Prices per bhori mean the same thing
   await page.getByLabel('Weigh in').selectOption('bhori')
@@ -78,4 +85,51 @@ test('the calculator works before its database update, without saving', async ({
   await expect(page.locator('.zkt-result-value')).toHaveText('৳5,000')
   await expect(page.getByRole('button', { name: 'Save my settings' })).toHaveCount(0)
   await expect(page.getByText('Saving is not available yet.')).toBeVisible()
+})
+
+test.describe('without an account', () => {
+  test.use({ timezoneId: 'Europe/London' })
+
+  test('anyone can use the calculator, and nothing leaves the browser', async ({ page }) => {
+    const calls: string[] = []
+    await page.route(/https:\/\/[^/]+\.supabase\.co\//, (route) => { calls.push(route.request().url()); return route.abort() })
+    await page.goto('/zakat')
+    await expect(page).toHaveURL(/\/zakat$/)
+    await expect(page).toHaveTitle('Zakat calculator | Pencekeep')
+    const result = page.locator('.zkt-result-value')
+
+    // Starts in the visitor's own currency
+    await expect(page.getByLabel('Your country and currency')).toHaveValue('GBP')
+    await page.getByLabel('Silver, per gram').fill('1.07')
+    await page.getByLabel('Cash, bank and wallets').fill('10000')
+    await page.getByLabel('Loans you expect to get back').fill('1000')
+    await page.getByLabel('Counts in full').fill('2000')
+    await page.getByLabel('Held long term').fill('4000')
+    await page.getByLabel('Money you owe people, due within a year').fill('2000')
+    await expect(result).toHaveText('£300') // 2.5% of 10,000 + 1,000 + 2,000 + 1,000 − 2,000
+    await expect(page.getByRole('button', { name: 'Record a payment' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Save my settings' }).first().click()
+    await expect(page.getByText('Zakat settings saved')).toBeVisible()
+    await page.reload()
+    await expect(result).toHaveText('£300')
+
+    // Another country: nothing is converted, and prices there start at 22 karat
+    await page.getByLabel('Your country and currency').selectOption('BDT')
+    await expect(result).toHaveText('–')
+    await expect(page.getByLabel('Cash, bank and wallets')).toHaveValue('')
+    await expect(page.getByLabel('Silver price is for')).toHaveValue('22')
+
+    await page.getByRole('button', { name: 'Delete saved settings' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Yes, delete' }).click()
+    await expect(page.getByText('Saved Zakat settings deleted')).toBeVisible()
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('zakat')))).toEqual([])
+    expect(calls).toEqual([])
+  })
+
+  test('other pages still need an account', async ({ page }) => {
+    await page.goto('/balance')
+    await expect(page).toHaveURL(/\/login$/)
+  })
 })

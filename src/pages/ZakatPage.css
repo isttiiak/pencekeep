@@ -270,13 +270,16 @@
 .zkt-gold {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: center;
+  align-items: start;
   gap: 10px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
 }
 .zkt-gold .zkt-btn {
   justify-self: end;
+}
+.zkt-gold .zkt-gold-end {
+  grid-column: 2;
 }
 .zkt-check {
   display: flex;

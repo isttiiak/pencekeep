@@ -416,7 +416,7 @@ investments whatever the two balance switches say.
 
 #### `zakat_settings` (052)
 One row per user: `user_id` (primary key), `settings` jsonb, `updated_at`. `readZakatSettings()` in `lib/zakat.ts` checks the contents
-on every read. Scholars differ, so each rule stays a setting; don't change a default without a source in `lib/zakatReferences.ts`.
+on every read. `/zakat` also works signed out (`GuestShell`): the values then stay in the browser and nothing is sent. Scholars differ, so each rule stays a setting; don't change a default without a source in `lib/zakatReferences.ts`.
 
 #### `notifications` (024)
 In-app notifications (bell menu). Users can read their own and mark them read; rows are inserted

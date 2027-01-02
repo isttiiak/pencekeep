@@ -38,6 +38,7 @@ describe('authRouting', () => {
       expect(isProtectedPath('/signup')).toBe(false)
       expect(isProtectedPath('/privacy')).toBe(false)
       expect(isProtectedPath('/terms')).toBe(false)
+      expect(isProtectedPath('/zakat')).toBe(false)
       expect(isProtectedPath('/reset-password')).toBe(false)
     })
   })
