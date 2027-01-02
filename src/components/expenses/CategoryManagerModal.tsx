@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X, Plus, Check, Search } from 'lucide-react'
 import { useCategories, useCreateCategory } from '@/hooks/useCategories'
 import { useModalA11y } from '@/hooks/useModalA11y'
+import { existingGroupName, findSameCategory } from '@/lib/categories'
 import { scaleIn } from '@/lib/animations'
 import type { TxnType } from '@/lib/constants'
 import './CategoryManagerModal.css'
@@ -74,9 +75,11 @@ export default function CategoryManagerModal({
 
   async function handleSave() {
     const name = newName.trim()
-    const group = newGroup.trim()
+    const group = existingGroupName(typeCategories, newGroup)
     if (!name) { setFormError('Category name is required'); return }
     if (!group) { setFormError('Group is required'); return }
+    const same = findSameCategory(allCategories, name, group)
+    if (same) { setFormError(`"${same.name}" is already in ${same.main_group}`); return }
     setFormError(null)
 
     try {
@@ -85,8 +88,8 @@ export default function CategoryManagerModal({
       onCategoryCreated?.(cat.id)
       resetForm()
       setTimeout(() => setJustCreated(null), 2000)
-    } catch {
-      setFormError('Failed to save. Try again.')
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to save. Try again.')
     }
   }
 

@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/authStore'
 import { useDemoStore } from '@/stores/demoStore'
 import { useUIStore } from '@/stores/uiStore'
+import { readableCategoryError } from '@/lib/categories'
 import type { Category } from '@/types/expense.types'
 import type { TxnType } from '@/lib/constants'
 
@@ -86,7 +87,7 @@ export function useCreateCategory() {
         .insert({ ...payload, user_id: userId })
         .select()
         .single()
-      if (error) throw error
+      if (error) throw readableCategoryError(error, `You already have a category called "${cat.name}"`)
       return data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
@@ -118,7 +119,7 @@ export function useUpdateCategory() {
       }
       if (!userId) throw new Error('You must be signed in')
       const { error } = await supabase.from('categories').update(fields).eq('id', id).eq('user_id', userId)
-      if (error) throw error
+      if (error) throw readableCategoryError(error, 'You already have a category with this name in that group')
     },
     onSuccess: () => invalidateCategoryViews(qc),
     onError: (err: Error) => {
@@ -224,7 +225,7 @@ export function useRenameMainGroup() {
         .eq('user_id', userId)
         .is('event_id', null)
         .eq('main_group', oldName)
-      if (error) throw error
+      if (error) throw readableCategoryError(error, `"${newName}" already has a category with the same name`)
     },
     onSuccess: () => invalidateCategoryViews(qc),
     onError: (err: Error) => {
