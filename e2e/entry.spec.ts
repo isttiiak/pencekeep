@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { profile, session, signIn, user } from './fakeAccount'
 
+// The demo's entries are dated back from today, and the list shows one month: early in a month
+// they would be in the previous one
+test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2026-12-20T12:00:00')))
+
 test('a bank CSV is matched, categorised from history and imported', async ({ page }) => {
   let inserted: Record<string, unknown>[] = []
   const food = { id: 'c-food', user_id: user.id, name: 'Food', main_group: 'Food', type: 'Expense', color_hex: null, is_default: true, event_id: null, created_at: '' }

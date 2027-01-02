@@ -10,7 +10,7 @@ import { useDemoStore } from '@/stores/demoStore'
 import { useConfirmStore } from '@/stores/confirmStore'
 import { useUIStore } from '@/stores/uiStore'
 import { useAuthStore } from '@/stores/authStore'
-import { setActiveCurrency } from '@/lib/utils'
+import { setActiveCurrency, toISODateString } from '@/lib/utils'
 import type { UserProfile } from '@/types/database.types'
 import type { Transaction } from '@/types/expense.types'
 
@@ -169,7 +169,9 @@ describe('EventDetailPage', () => {
 
     const dateInput = dialog.querySelector('input[type="date"]') as HTMLInputElement
     await user.clear(dateInput)
-    await user.type(dateInput, '2026-12-25')
+    // The demo event's dates move with today, so a fixed date ends up before its start
+    const endDate = toISODateString(new Date())
+    await user.type(dateInput, endDate)
 
     const confirmBtn = dialog.querySelector('.edp-modal-submit') as HTMLButtonElement
     await user.click(confirmBtn)
@@ -177,7 +179,7 @@ describe('EventDetailPage', () => {
     await waitFor(() => {
       const updated = useDemoStore.getState().events.find((e) => e.id === 'ev1')
       expect(updated?.status).toBe('completed')
-      expect(updated?.end_date).toBe('2026-12-25')
+      expect(updated?.end_date).toBe(endDate)
     })
   })
 
